@@ -79,12 +79,60 @@
 // [TIMER3]$
 
 // $[USART0]
+// USART0 CTS on PA04
+#ifndef USART0_CTS_PORT                         
+#define USART0_CTS_PORT                          gpioPortA
+#endif
+#ifndef USART0_CTS_PIN                          
+#define USART0_CTS_PIN                           4
+#endif
+
+// USART0 RTS on PC01
+#ifndef USART0_RTS_PORT                         
+#define USART0_RTS_PORT                          gpioPortC
+#endif
+#ifndef USART0_RTS_PIN                          
+#define USART0_RTS_PIN                           1
+#endif
+
+// USART0 RX on PA06
+#ifndef USART0_RX_PORT                          
+#define USART0_RX_PORT                           gpioPortA
+#endif
+#ifndef USART0_RX_PIN                           
+#define USART0_RX_PIN                            6
+#endif
+
+// USART0 TX on PA05
+#ifndef USART0_TX_PORT                          
+#define USART0_TX_PORT                           gpioPortA
+#endif
+#ifndef USART0_TX_PIN                           
+#define USART0_TX_PIN                            5
+#endif
+
 // [USART0]$
 
 // $[USART1]
 // [USART1]$
 
 // $[USART2]
+// USART2 CLK on PC02
+#ifndef USART2_CLK_PORT                         
+#define USART2_CLK_PORT                          gpioPortC
+#endif
+#ifndef USART2_CLK_PIN                          
+#define USART2_CLK_PIN                           2
+#endif
+
+// USART2 TX on PC00
+#ifndef USART2_TX_PORT                          
+#define USART2_TX_PORT                           gpioPortC
+#endif
+#ifndef USART2_TX_PIN                           
+#define USART2_TX_PIN                            0
+#endif
+
 // [USART2]$
 
 // $[I2C1]

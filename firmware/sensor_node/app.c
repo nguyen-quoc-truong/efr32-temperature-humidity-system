@@ -31,32 +31,63 @@
 #include "app_assert.h"
 #include "sl_bluetooth.h"
 #include "app.h"
+#include "app_log.h" //Ham app_log in ra UART (MobaXterm)
+#include "sl_sleeptimer.h" //Timer dinh ky
+#include "dht22.h" //Driver cam bien DHT22
+#include "display.h" //Hien thi LCD
 
-// The advertising set handle allocated from Bluetooth stack.
-static uint8_t advertising_set_handle = 0xff;
+#define SENSOR_PERIOD_MILLISECONDS 2000 //Chu ky doc, DHT22 can toi thieu 2 s giua 2 lan doc
 
-/**************************************************************************//**
- * Application Init.
- *****************************************************************************/
+static sl_sleeptimer_timer_handle_t sensor_timer; //Timer doc cam bien dinh ky
+static volatile bool sensor_read_requested = false; //Co bao den luc doc, volatile vi bi sua trong ngat
+
+static void sensor_timer_callback(sl_sleeptimer_timer_handle_t *handle, void *data) //Chay trong ngat moi chu ky
+{
+  (void)handle; //Khong dung, tranh canh bao
+  (void)data; //Khong dung, tranh canh bao
+  sensor_read_requested = true; //Chi bat co, viec doc lam trong app_process_action
+}
+
+static void print_tenths(const char *label, int32_t value, const char *unit) //In so nhan 10 dang thap phan ra UART
+{
+  int32_t magnitude = value; //Gia tri tuyet doi
+  const char *sign = ""; //Dau, mac dinh khong co
+
+  if (value<0) { //So am
+    sign = "-";
+    magnitude = -value;
+  }
+  app_log("%s: %s%ld.%ld %s", label, sign, (long)(magnitude/10), (long)(magnitude%10), unit); //Vi du "Temperature: 25.3 C"
+}
+
 SL_WEAK void app_init(void)
 {
-  /////////////////////////////////////////////////////////////////////////////
-  // Put your additional application init code here!                         //
-  // This is called once during start-up.                                    //
-  /////////////////////////////////////////////////////////////////////////////
+  app_log("Sensor node started\r\n"); //Bao board da khoi dong
+  display_init(); //Khoi tao LCD
+  dht22_init(); //Khoi tao cam bien DHT22
+  sl_sleeptimer_start_periodic_timer_ms(&sensor_timer, SENSOR_PERIOD_MILLISECONDS, sensor_timer_callback, NULL, 0, 0); //Goi callback moi 2 s
 }
 
-/**************************************************************************//**
- * Application Process Action.
- *****************************************************************************/
-SL_WEAK void app_process_action(void)
+SL_WEAK void app_process_action(void) //Duoc goi lien tuc trong vong lap chinh
 {
-  /////////////////////////////////////////////////////////////////////////////
-  // Put your additional application code here!                              //
-  // This is called infinitely.                                              //
-  // Do not call blocking functions from here!                               //
-  /////////////////////////////////////////////////////////////////////////////
+  dht22_data_t dht22_data; //Ket qua do
+  sl_status_t status; //Ket qua doc
+
+  if (sensor_read_requested) { //Timer bao da den luc doc
+    sensor_read_requested = false; //Ha co
+    status = dht22_read(&dht22_data); //Doc cam bien
+    if (status==SL_STATUS_OK) { //Doc thanh cong
+      print_tenths("Temperature", dht22_data.temperature_tenths, "C, "); //In nhiet do ra UART
+      print_tenths("Humidity", dht22_data.humidity_tenths, "%\r\n"); //In do am ra UART
+      display_show_measurement(dht22_data.temperature_tenths, dht22_data.humidity_tenths, SENSOR_PERIOD_MILLISECONDS); //Hien len LCD
+    } else { //Doc loi
+      app_log("DHT22 read error: 0x%04lX\r\n", (unsigned long)status); //In ma loi ra UART
+      display_show_error("Sensor error"); //Bao loi tren LCD
+    }
+  }
 }
+// The advertising set handle allocated from Bluetooth stack.
+static uint8_t advertising_set_handle = 0xff;
 
 /**************************************************************************//**
  * Bluetooth stack event handler.
