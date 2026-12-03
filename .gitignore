@@ -1,0 +1,25 @@
+# Simplicity Studio build output
+**/GNU ARM*/
+*.o
+*.d
+*.map
+*.axf
+*.hex
+*.s37
+*.bin
+
+# Linked Simplicity SDK copy (very large, recreated by Simplicity Studio)
+**/simplicity_sdk_*/
+**/trashed_modified_files/
+
+# PC application build output
+pc_application/build/
+*.exe
+*.obj
+*.pdb
+
+# Database files created at run time
+*.db
+# Simplicity Studio IDE state (regenerated automatically, file names too long for Windows Git)
+**/.pdm/
+**/.uceditor/
