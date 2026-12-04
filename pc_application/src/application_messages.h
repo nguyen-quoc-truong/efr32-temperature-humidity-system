@@ -1,0 +1,33 @@
+#ifndef APPLICATION_MESSAGES_H //Chong include file nay 2 lan
+#define APPLICATION_MESSAGES_H //Danh dau da include
+
+#include <windows.h> //Hang so WM_APP
+
+#define WM_APP_SERIAL_LINE (WM_APP + 1) //Nhan du 1 dong, long_parameter la chuoi cap phat bang malloc, nguoi nhan phai free
+#define WM_APP_SERIAL_DISCONNECTED (WM_APP + 2) //Thread doc bao cong COM loi, word_parameter la so phien, long_parameter la ma loi Win32
+
+#define TIMER_SIMULATION 1 //Timer tao du lieu gia trong che do mo phong
+
+#define CONTROL_COMBO_PORT 1001 //ComboBox chon cong COM
+#define CONTROL_BUTTON_REFRESH_PORTS 1002 //Nut doc lai danh sach cong COM
+#define CONTROL_BUTTON_CONNECT 1003 //Nut Connect/Disconnect
+#define CONTROL_CHECK_SIMULATION 1004 //Checkbox bat che do mo phong
+#define CONTROL_EDIT_PERIOD 1101 //O nhap chu ky doc
+#define CONTROL_EDIT_ADVERTISING 1102 //O nhap chu ky quang ba
+#define CONTROL_EDIT_FILTER 1103 //O nhap so mau loc
+#define CONTROL_BUTTON_SET_PERIOD 1111 //Nut gui SET PERIOD
+#define CONTROL_BUTTON_SET_ADVERTISING 1112 //Nut gui SET ADV
+#define CONTROL_BUTTON_SET_FILTER 1113 //Nut gui SET FILTER
+#define CONTROL_BUTTON_GET_CONFIGURATION 1114 //Nut gui GET CONFIG
+#define CONTROL_EDIT_LOG 1201 //Khung log tho
+#define CONTROL_COMBO_RANGE 1301 //ComboBox chon khoang thoi gian
+#define CONTROL_COMBO_SENSOR 1302 //ComboBox chon cam bien
+#define CONTROL_BUTTON_REFRESH_HISTORY 1303 //Nut truy van lai lich su
+#define CONTROL_BUTTON_EXPORT 1304 //Nut xuat CSV
+#define CONTROL_RADIO_LIVE 1305 //Do thi che do Live
+#define CONTROL_RADIO_HISTORY 1306 //Do thi che do History
+#define CONTROL_CHART 1401 //Control do thi
+#define CONTROL_LIST_HISTORY 1402 //ListView bang lich su
+#define CONTROL_STATUS_BAR 1501 //Thanh trang thai
+
+#endif //Het APPLICATION_MESSAGES_H
