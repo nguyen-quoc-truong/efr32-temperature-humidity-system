@@ -18,4 +18,5 @@ void uart_protocol_send_data(const char *sensor_name, int16_t temperature_tenths
 void uart_protocol_send_config(uint32_t period_milliseconds, uint32_t advertising_interval_milliseconds, uint32_t filter_window); //Gui CONFIG,PERIOD=...,ADV=...,FILTER=...
 void uart_protocol_send_ok(const char *message); //Gui OK,<noi dung>
 void uart_protocol_send_error(const char *message); //Gui ERROR,<noi dung>
+void uart_protocol_send_status(const char *message); //Gui STATUS,<noi dung>: thong bao trang thai, khong phai tra loi lenh
 #endif

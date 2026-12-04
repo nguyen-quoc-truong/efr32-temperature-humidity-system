@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?> <!--Khai bao XML, ma hoa UTF-8-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"> <!--Goc manifest, khai bao 2 namespace android va tools-->
+
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" /> <!--Android 12+ chi can quyen quet, cam ket khong dung de suy ra vi tri-->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" /> <!--Android 11 tro xuong can quyen nay de doc trang thai Bluetooth-->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" /> <!--Android 11 tro xuong can quyen nay de bat dau quet-->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" /> <!--Android 11 tro xuong bat buoc quyen vi tri moi tra ket qua quet BLE-->
+
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" /> <!--App can phan cung BLE de quet board-->
+
+    <application android:allowBackup="true" android:dataExtractionRules="@xml/data_extraction_rules" android:fullBackupContent="@xml/backup_rules" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:roundIcon="@mipmap/ic_launcher_round" android:supportsRtl="true" android:theme="@style/Theme.BleSensorScanner"> <!--Cau hinh ung dung, giu nguyen thiet lap cua template-->
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.BleSensorScanner"> <!--Man hinh duy nhat cua app, chua toan bo giao dien Compose, ten lay tu application-->
+            <intent-filter> <!--Cho phep mo app tu launcher-->
+                <action android:name="android.intent.action.MAIN" /> <!--Diem vao chinh-->
+                <category android:name="android.intent.category.LAUNCHER" /> <!--Hien icon tren man hinh chinh-->
+            </intent-filter> <!--Het intent-filter-->
+        </activity> <!--Het activity MainActivity-->
+
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true"> <!--Chia se file CSV cho app khac qua content:// thay vi file://-->
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" /> <!--Danh sach thu muc duoc phep chia se-->
+        </provider> <!--Het provider FileProvider-->
+    </application> <!--Het application-->
+
+</manifest> <!--Het manifest-->

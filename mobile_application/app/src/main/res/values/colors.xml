@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?> <!--Khai bao XML, ma hoa UTF-8-->
+<resources> <!--Mau dung trong tai nguyen XML, mau giao dien Compose nam trong ui/theme/Color.kt-->
+    <color name="window_background">#FFF5F7FB</color> <!--Nen cua so che do sang, trung nen Compose de khong chop khi mo app-->
+</resources> <!--Het resources-->

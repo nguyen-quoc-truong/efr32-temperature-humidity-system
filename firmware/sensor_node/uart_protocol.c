@@ -82,3 +82,7 @@ void uart_protocol_send_ok(const char *message){
 void uart_protocol_send_error(const char *message){
   printf("ERROR,%s\r\n", message);
 }
+
+void uart_protocol_send_status(const char *message){
+  printf("STATUS,%s\r\n", message); //Vi du "STATUS,AHT20 CONNECTED"
+} //Het ham uart_protocol_send_status

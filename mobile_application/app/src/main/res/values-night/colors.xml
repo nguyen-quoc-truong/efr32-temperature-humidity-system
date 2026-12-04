@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?> <!--Khai bao XML, ma hoa UTF-8-->
+<resources> <!--Mau che do toi-->
+    <color name="window_background">#FF0F172A</color> <!--Nen cua so che do toi, trung nen Compose de khong chop trang khi mo app-->
+</resources> <!--Het resources-->

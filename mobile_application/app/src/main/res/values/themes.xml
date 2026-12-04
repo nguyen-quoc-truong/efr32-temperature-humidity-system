@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?> <!--Khai bao XML, ma hoa UTF-8-->
+<resources> <!--Theme cua cua so Android, giao dien ben trong do Compose ve-->
+    <style name="Theme.BleSensorScanner" parent="android:Theme.Material.Light.NoActionBar"> <!--Theme sang khong co thanh tieu de he thong-->
+        <item name="android:windowBackground">@color/window_background</item> <!--Nen cua so trung nen app-->
+    </style> <!--Het style Theme.BleSensorScanner-->
+</resources> <!--Het resources-->

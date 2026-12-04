@@ -51,7 +51,6 @@ component:
 - instance: [vcom]
   id: iostream_usart
 - {id: mpu}
-- {id: rail_util_pti}
 - {id: sl_system}
 other_file:
 - {path: image/readme_img0.png}

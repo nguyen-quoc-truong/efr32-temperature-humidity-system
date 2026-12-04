@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?> <!--Khai bao XML, ma hoa UTF-8-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"> <!--Adaptive icon Android 8.0+, launcher tu cat theo hinh tron, vuong bo goc...-->
+    <background android:drawable="@drawable/ic_launcher_background" /> <!--Nen gradient xanh duong sang xanh ngoc-->
+    <foreground android:drawable="@drawable/ic_launcher_foreground" /> <!--Giot nuoc, nhiet ke va song Bluetooth-->
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" /> <!--Ban 1 mau cho themed icon Android 13+-->
+</adaptive-icon> <!--Het adaptive-icon-->

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?> <!--Khai bao XML, ma hoa UTF-8-->
+<paths> <!--Cac thu muc FileProvider duoc phep chia se-->
+    <cache-path name="exports" path="exports/" /> <!--Chi chia se thu muc con cacheDir/exports chua file CSV-->
+</paths> <!--Het paths-->

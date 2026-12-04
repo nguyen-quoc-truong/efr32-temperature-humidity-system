@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?> <!--Khai bao XML, ma hoa UTF-8-->
+<resources xmlns:tools="http://schemas.android.com/tools"> <!--Toan bo chuoi hien thi tren giao dien, viet bang tieng Anh-->
+    <string name="app_name">BLE Sensor Scanner</string> <!--Ten app tren launcher va thanh tieu de-->
+    <string name="app_subtitle">EFR32xG21 Sensor Node</string> <!--Phu de duoi ten app-->
+
+    <string name="permission_title">Bluetooth permission needed</string> <!--Tieu de man hinh xin quyen-->
+    <string name="permission_explanation_nearby">BLE Sensor Scanner needs the Nearby devices permission to scan for the Sensor Node board and read the temperature and humidity it advertises. The app never uses this permission to find your location.</string> <!--Giai thich quyen tren Android 12+-->
+    <string name="permission_explanation_location">On Android 11 and older, Bluetooth scanning requires the Location permission. The app only uses it to receive advertisements from the Sensor Node board and never reads your location.</string> <!--Giai thich quyen tren Android 11 tro xuong-->
+    <string name="permission_settings_hint">If the permission dialog no longer appears, press Open settings and allow the permission manually.</string> <!--Huong dan khi he thong khong hien hop thoai nua-->
+    <string name="button_grant_permission">Grant permission</string> <!--Nut xin lai quyen-->
+    <string name="button_open_settings">Open settings</string> <!--Nut mo trang cai dat cua app-->
+    <string name="button_try_demo_mode">Try demo mode</string> <!--Nut vao demo mode khong can quyen-->
+
+    <string name="ble_not_supported_title">Bluetooth LE not supported</string> <!--Tieu de khi may khong co BLE-->
+    <string name="ble_not_supported_message">This phone does not support Bluetooth Low Energy, so real scanning is not available. You can still use Demo mode.</string> <!--Noi dung khi may khong co BLE-->
+    <string name="bluetooth_off_title">Bluetooth is off</string> <!--Tieu de the canh bao Bluetooth tat-->
+    <string name="bluetooth_off_message">Turn on Bluetooth to receive advertisements from the board.</string> <!--Noi dung the canh bao Bluetooth tat-->
+    <string name="button_turn_on_bluetooth">Turn on Bluetooth</string> <!--Nut bat Bluetooth-->
+    <string name="location_off_title">Location is off</string> <!--Tieu de the canh bao Location tat-->
+    <string name="location_off_message">Android 11 and older do not deliver BLE scan results while Location is turned off.</string> <!--Ly do can bat Location-->
+    <string name="button_turn_on_location">Turn on Location</string> <!--Nut mo cai dat Location-->
+
+    <string name="button_start_scan">Start scan</string> <!--Nut bat dau quet-->
+    <string name="button_stop_scan">Stop scan</string> <!--Nut dung quet-->
+    <string name="scanning_description">Scanning</string> <!--Mo ta hieu ung radar cho trinh doc man hinh-->
+    <string name="switch_only_sensor_node">Only Sensor Node</string> <!--Chip loc thiet bi-->
+    <string name="switch_demo_mode">Demo mode</string> <!--Chip demo mode-->
+    <string name="device_count">Devices: %1$d</string> <!--So thiet bi dang thay-->
+    <string name="empty_title_idle">No devices yet</string> <!--Tieu de khi danh sach rong va chua quet-->
+    <string name="empty_title_scanning">Searching for devices…</string> <!--Tieu de khi dang quet ma chua thay gi-->
+    <string name="empty_list_hint">Press Start scan. Make sure the board is powered and advertising.</string> <!--Huong dan khi danh sach rong-->
+    <string name="empty_list_scanning">Make sure the board is powered and advertising.</string> <!--Huong dan khi dang quet ma chua thay gi-->
+    <string name="unknown_device">Unknown</string> <!--Ten khi goi khong co ten-->
+    <string name="unknown_device_long">Unknown device</string> <!--Ten tren card thiet bi khac khi khong co ten-->
+    <string name="demo_device_name">Sensor Node (Demo)</string> <!--Ten thiet bi gia cua demo mode-->
+    <string name="sensor_icon_description">Sensor node</string> <!--Mo ta icon Sensor Node-->
+    <string name="bluetooth_icon_description">Bluetooth device</string> <!--Mo ta icon thiet bi BLE khac-->
+    <string name="signal_description">Signal strength %1$d of 4</string> <!--Mo ta bieu tuong vach song-->
+    <string name="live_label">LIVE</string> <!--Nhan cham nhap nhay khi co goi moi-->
+    <string name="sensor_dht22">DHT22</string> <!--Ten cam bien DHT22-->
+    <string name="sensor_aht20">AHT20</string> <!--Ten cam bien AHT20-->
+    <string name="bus_one_wire">1-Wire</string> <!--Giao tiep cua DHT22-->
+    <string name="bus_i2c">I2C</string> <!--Giao tiep cua AHT20-->
+    <string name="sensor_not_available">Not available</string> <!--Cam bien khong hop le-->
+
+    <string name="rssi_value">%1$d dBm</string> <!--Gia tri RSSI kem don vi-->
+    <string name="temperature_value">%1$.1f °C</string> <!--Gia tri nhiet do kem don vi-->
+    <string name="humidity_value">%1$.1f %%</string> <!--Gia tri do am kem don vi, %% la dau phan tram-->
+    <string name="unit_celsius">°C</string> <!--Don vi nhiet do-->
+    <string name="unit_percent" formatted="false">%</string> <!--Don vi do am-->
+    <string name="packet_last_seen">Packet #%1$d · Last seen %2$d s ago</string> <!--Bo dem goi va thoi gian lan cuoi thay-->
+    <string name="out_of_range">Out of range</string> <!--Qua 10 s khong thay goi-->
+
+    <string name="message_scan_failed">Scan failed: %1$s (code %2$d)</string> <!--Loi tu onScanFailed-->
+    <string name="message_missing_permission">Cannot scan: Bluetooth permission is missing.</string> <!--Loi SecurityException-->
+    <string name="message_bluetooth_off">Cannot scan: Bluetooth is off.</string> <!--Loi khi Bluetooth tat-->
+    <string name="message_scanner_unavailable">Bluetooth LE scanner is not available.</string> <!--Loi khi khong lay duoc BluetoothLeScanner-->
+    <string name="message_wait_before_toggle">Please wait a moment before starting or stopping the scan again.</string> <!--Chan bam Start/Stop lien tuc-->
+    <string name="message_scan_limit">Android allows only 5 scan starts per 30 seconds. Try again in %1$d s.</string> <!--Chan vuot gioi han 5 lan/30 s-->
+
+    <string name="back_description">Back</string> <!--Mo ta nut quay lai-->
+    <string name="device_not_available">This device is no longer available.</string> <!--Thiet bi da bi xoa khoi danh sach-->
+    <string name="label_temperature">Temperature</string> <!--Nhan nhiet do-->
+    <string name="label_humidity">Humidity</string> <!--Nhan do am-->
+    <string name="label_rssi">RSSI</string> <!--Nhan RSSI-->
+    <string name="label_counter">Packet counter</string> <!--Nhan bo dem-->
+    <string name="gauge_min_max">Min %1$.1f · Max %2$.1f</string> <!--Min max nho duoi so cua gauge-->
+    <string name="history_title">History</string> <!--Tieu de the do thi-->
+    <string name="tab_temperature_humidity">Temperature &amp; Humidity</string> <!--Nut chon do thi nhiet do va do am-->
+    <string name="legend_dht22_temperature" formatted="false">DHT22 temperature (°C, left axis)</string> <!--Chu thich nhiet do DHT22, net lien-->
+    <string name="legend_aht20_temperature" formatted="false">AHT20 temperature (°C, left axis)</string> <!--Chu thich nhiet do AHT20, net dut-->
+    <string name="legend_dht22_humidity" formatted="false">DHT22 humidity (%, right axis)</string> <!--Chu thich do am DHT22, net lien-->
+    <string name="legend_aht20_humidity" formatted="false">AHT20 humidity (%, right axis)</string> <!--Chu thich do am AHT20, net dut-->
+    <string name="sensor_temperature_value">%1$s %2$.1f °C</string> <!--Tooltip nhiet do kem ten cam bien-->
+    <string name="sensor_humidity_value">%1$s %2$.1f %%</string> <!--Tooltip do am kem ten cam bien-->
+    <string name="label_temperature_source">Temperature · %1$s</string> <!--Nhan gauge nhiet do kem cam bien nguon-->
+    <string name="label_humidity_source">Humidity · %1$s</string> <!--Nhan gauge do am kem cam bien nguon-->
+    <string name="legend_rssi">RSSI (dBm)</string> <!--Chu thich duong RSSI-->
+    <string name="chart_waiting" tools:ignore="TypographyEllipsis">Waiting for data...</string> <!--Hien khi co 0 hoac 1 diem, giu dung 3 dau cham theo de bai-->
+
+    <string name="statistics_title">Statistics</string> <!--Tieu de the thong ke-->
+    <string name="statistics_since">Since %1$s</string> <!--Moc bat dau thong ke-->
+    <string name="statistics_advertisements">Advertisements received</string> <!--So lan nhan quang ba-->
+    <string name="statistics_new_packets">New data packets</string> <!--So goi du lieu moi-->
+    <string name="statistics_lost_packets">Lost packets (estimated)</string> <!--So goi mat uoc luong-->
+    <string name="statistics_loss_rate">Packet loss</string> <!--Ti le mat goi-->
+    <string name="statistics_average_interval">Average advertising interval</string> <!--Khoang thoi gian trung binh giua 2 lan nhan-->
+    <string name="statistics_last_seen">Last seen</string> <!--Thoi gian tu lan nhan cuoi-->
+    <string name="statistics_sensor_temperature_range">%1$s temperature min / max / avg</string> <!--Thong ke nhiet do cua 1 cam bien-->
+    <string name="statistics_sensor_humidity_range">%1$s humidity min / max / avg</string> <!--Thong ke do am cua 1 cam bien-->
+    <string name="comparison_title">Sensor comparison</string> <!--Tieu de the so sanh 2 cam bien-->
+    <plurals name="comparison_subtitle"> <!--Mo ta cach tinh do lech-->
+        <item quantity="one">DHT22 − AHT20, average of %1$d packet with both sensors valid</item> <!--1 goi-->
+        <item quantity="other">DHT22 − AHT20, average of %1$d packets with both sensors valid</item> <!--Nhieu goi-->
+    </plurals> <!--Het plurals comparison_subtitle-->
+    <string name="comparison_temperature_now">Temperature difference now</string> <!--Do lech nhiet do hien tai-->
+    <string name="comparison_temperature_average">Temperature difference average</string> <!--Do lech nhiet do trung binh-->
+    <string name="comparison_humidity_now">Humidity difference now</string> <!--Do lech do am hien tai-->
+    <string name="comparison_humidity_average">Humidity difference average</string> <!--Do lech do am trung binh-->
+    <string name="temperature_difference_value">%1$+.1f °C</string> <!--Do lech nhiet do co dau cong hoac tru-->
+    <string name="humidity_difference_value">%1$+.1f %%</string> <!--Do lech do am co dau cong hoac tru-->
+    <string name="sensor_status_ok">%1$s OK</string> <!--Nhan cam bien hop le-->
+    <string name="sensor_status_missing">%1$s not available</string> <!--Nhan cam bien khong hop le-->
+    <string name="seconds_ago">%1$d s ago</string> <!--So giay truoc day-->
+    <string name="loss_rate_value">%1$.2f %%</string> <!--Gia tri ti le mat goi-->
+    <string name="interval_value">%1$d ms</string> <!--Gia tri khoang thoi gian-->
+    <string name="temperature_range_value">%1$.1f / %2$.1f / %3$.1f °C</string> <!--Gia tri min max avg nhiet do-->
+    <string name="humidity_range_value">%1$.1f / %2$.1f / %3$.1f %%</string> <!--Gia tri min max avg do am-->
+    <string name="not_available">N/A</string> <!--Chua du du lieu de tinh-->
+    <string name="button_reset_statistics">Reset statistics</string> <!--Nut xoa thong ke-->
+    <string name="button_export_csv">Export CSV</string> <!--Nut xuat CSV-->
+    <string name="export_chooser_title">Share CSV file</string> <!--Tieu de hop chon app chia se-->
+    <string name="message_export_ready">CSV file is ready to share.</string> <!--Xuat CSV thanh cong-->
+    <string name="message_export_empty">No data to export yet.</string> <!--Chua co diem nao de xuat-->
+    <string name="message_export_failed">Could not export CSV: %1$s</string> <!--Loi khi ghi file-->
+
+    <string name="button_raw_data">Raw data</string> <!--Nut mo bottom sheet du lieu tho-->
+    <string name="raw_data_title">Raw advertising data</string> <!--Tieu de phan du lieu tho-->
+    <plurals name="raw_data_length"> <!--Do dai goi, so it va so nhieu-->
+        <item quantity="one">%1$d byte</item> <!--1 byte-->
+        <item quantity="other">%1$d bytes</item> <!--Nhieu byte-->
+    </plurals> <!--Het plurals raw_data_length-->
+    <string name="copy_description">Copy raw data</string> <!--Mo ta nut copy-->
+    <string name="clipboard_label">Advertising data</string> <!--Nhan cua clipboard-->
+    <string name="message_copied">Copied</string> <!--Thong bao da copy-->
+    <string name="ad_table_title">Decoded AD structures</string> <!--Tieu de bang giai ma-->
+    <string name="structure_length">Length %1$d</string> <!--Do dai structure-->
+    <string name="structure_type">Type 0x%1$02X</string> <!--Loai structure-->
+    <string name="column_value">Value</string> <!--Nhan gia tri hex-->
+    <string name="ad_flags">Flags = 0x%1$02X</string> <!--Y nghia structure Flags-->
+    <string name="ad_flags_general_discoverable">Flags = 0x%1$02X (LE General Discoverable, BR/EDR not supported)</string> <!--Flags 0x06 cua firmware-->
+    <string name="ad_complete_local_name">Complete Local Name = \"%1$s\"</string> <!--Y nghia ten day du-->
+    <string name="ad_shortened_local_name">Shortened Local Name = \"%1$s\"</string> <!--Y nghia ten rut gon-->
+    <string name="ad_tx_power_level">TX Power Level = %1$d dBm</string> <!--Y nghia cong suat phat-->
+    <string name="ad_manufacturer_sensor">Manufacturer = Company 0x%1$04X, Status 0x%2$02X, Counter %3$d</string> <!--Y nghia du lieu cam bien, chi tiet tung truong nam trong bang ben duoi-->
+    <string name="column_field">Field</string> <!--Cot ten truong trong manufacturer data-->
+    <string name="column_bytes">Bytes</string> <!--Cot cac byte cua truong-->
+    <string name="field_company">Company ID</string> <!--Truong ma cong ty-->
+    <string name="field_status_flags">Status flags</string> <!--Truong co trang thai-->
+    <string name="field_dht22_temperature">DHT22 temperature</string> <!--Truong nhiet do DHT22-->
+    <string name="field_dht22_humidity">DHT22 humidity</string> <!--Truong do am DHT22-->
+    <string name="field_aht20_temperature">AHT20 temperature</string> <!--Truong nhiet do AHT20-->
+    <string name="field_aht20_humidity">AHT20 humidity</string> <!--Truong do am AHT20-->
+    <string name="field_counter">Measurement counter</string> <!--Truong bo dem chu ky do-->
+    <string name="status_flags_value">0x%1$02X (DHT22 %2$s, AHT20 %3$s)</string> <!--Gia tri co kem giai thich tung bit-->
+    <string name="flag_valid">valid</string> <!--Bit hop le bang 1-->
+    <string name="flag_invalid">invalid</string> <!--Bit hop le bang 0-->
+    <string name="value_ignored">Ignored (sensor invalid)</string> <!--Byte cu cua cam bien loi, app bo qua-->
+    <string name="ad_manufacturer_other">Manufacturer = Company 0x%1$04X</string> <!--Du lieu nha san xuat cua thiet bi khac-->
+    <string name="ad_other">AD type 0x%1$02X</string> <!--Loai AD chua giai ma-->
+    <string name="ad_no_data">No advertising data received yet.</string> <!--Chua co goi nao-->
+</resources> <!--Het resources-->

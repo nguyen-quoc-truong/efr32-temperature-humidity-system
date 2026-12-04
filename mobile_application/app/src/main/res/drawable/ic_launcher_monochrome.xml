@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?> <!--Khai bao XML, ma hoa UTF-8-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"> <!--Icon 1 mau cho themed icon Android 13+, he thong chi dung do trong suot-->
+    <path android:pathData="M48,28 C48,28 32,46 32,62 A16,16 0,0 0,64 62 C64,46 48,28 48,28 Z M45,44 L45,61.3 A5.5,5.5 0,1 0,51 61.3 L51,44 A3,3 0,0 0,45 44 Z" android:fillColor="#FFFFFFFF" android:fillType="evenOdd" /> <!--Giot nuoc khoet hinh nhiet ke de van thay nhiet ke khi chi co 1 mau-->
+    <path android:pathData="M61.8,38 A2.2,2.2 0,1 0,66.2 38 A2.2,2.2 0,1 0,61.8 38 Z" android:fillColor="#FFFFFFFF" /> <!--Cham phat song-->
+    <path android:pathData="M68.24,33.76 A6,6 0,0 1,68.24 42.24" android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" /> <!--Song nho-->
+    <path android:pathData="M71.78,30.22 A11,11 0,0 1,71.78 45.78" android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" /> <!--Song lon-->
+</vector> <!--Het vector-->
