@@ -24,11 +24,13 @@ static bool parse_number(const char *text, uint32_t *value){ //Doi chuoi so sang
 static void parse_line(uart_command_t *command){ //Tach dong lenh trong line_buffer thanh uart_command_t
   command->type = UART_COMMAND_UNKNOWN; //Mac dinh la lenh sai
   command->value = 0;
-  if ((strncmp(line_buffer, "SET PERIOD ", 11)==0) && parse_number(line_buffer + 11, &command->value)) { //11 = do dai "SET PERIOD "
+  if ((strncmp(line_buffer, "SET PERIOD ", 11)==0) && parse_number(line_buffer + 11, &command->value)){ //11 = do dai "SET PERIOD "
     command->type = UART_COMMAND_SET_PERIOD;
-  } else if ((strncmp(line_buffer, "SET ADV ", 8)==0) && parse_number(line_buffer + 8, &command->value)) { //8 = do dai "SET ADV "
+  } else if ((strncmp(line_buffer, "SET ADV ", 8)==0) && parse_number(line_buffer + 8, &command->value)){ //8 = do dai "SET ADV "
     command->type = UART_COMMAND_SET_ADVERTISING;
-  } else if (strcmp(line_buffer, "GET CONFIG")==0) {
+  } else if ((strncmp(line_buffer, "SET FILTER ", 11)==0) && parse_number(line_buffer + 11, &command->value)){ //11 = do dai "SET FILTER "
+    command->type = UART_COMMAND_SET_FILTER;
+  } else if (strcmp(line_buffer, "GET CONFIG")==0){
     command->type = UART_COMMAND_GET_CONFIG;
   }
 }
@@ -69,8 +71,8 @@ void uart_protocol_send_data(const char *sensor_name, int16_t temperature_tenths
   printf("DATA,%s,%s,%s\r\n", sensor_name, temperature_text, humidity_text); //Vi du "DATA,DHT22,25.3,60.5"
 }
 
-void uart_protocol_send_config(uint32_t period_milliseconds, uint32_t advertising_interval_milliseconds){
-  printf("CONFIG,PERIOD=%lu,ADV=%lu\r\n", (unsigned long)period_milliseconds, (unsigned long)advertising_interval_milliseconds);
+void uart_protocol_send_config(uint32_t period_milliseconds, uint32_t advertising_interval_milliseconds, uint32_t filter_window){
+  printf("CONFIG,PERIOD=%lu,ADV=%lu,FILTER=%lu\r\n", (unsigned long)period_milliseconds, (unsigned long)advertising_interval_milliseconds, (unsigned long)filter_window);
 }
 
 void uart_protocol_send_ok(const char *message){

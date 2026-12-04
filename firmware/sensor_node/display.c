@@ -6,8 +6,7 @@
 
 static GLIB_Context_t glib_context; //Trang thai ve: mau, font, bo dem
 
-static void format_tenths(char *buffer, uint32_t size, int32_t value) //Doi so nhan 10 thanh chuoi dang "25.3" hoac "-5.2"
-{
+static void format_tenths(char *buffer, uint32_t size, int32_t value){ //Doi so nhan 10 thanh chuoi dang "25.3" hoac "-5.2"
   int32_t magnitude = value; //Gia tri tuyet doi
   const char *sign = ""; //Dau, mac dinh khong co
 
@@ -18,8 +17,7 @@ static void format_tenths(char *buffer, uint32_t size, int32_t value) //Doi so n
   snprintf(buffer, size, "%s%ld.%ld", sign, (long)(magnitude/10), (long)(magnitude%10)); //Phan nguyen chia 10, phan le du 10
 }
 
-void display_init(void)
-{
+void display_init(void){
   sl_board_enable_display(); //Keo chan DISP_ENABLE (PD04) len 1 de cap nguon cho LCD
   DMD_init(0); //Khoi tao driver man hinh Memory LCD
   GLIB_contextInit(&glib_context); //Khoi tao context ve
@@ -32,8 +30,7 @@ void display_init(void)
   DMD_updateDisplay(); //Day noi dung bo dem ra man hinh
 }
 
-void display_show_measurement(int16_t temperature_tenths, uint16_t humidity_tenths, uint32_t period_milliseconds)
-{
+void display_show_measurement(int16_t temperature_tenths, uint16_t humidity_tenths, uint32_t period_milliseconds, uint32_t filter_window){
   char number[12]; //Chuoi so dang "25.3"
   char line[24]; //Chuoi 1 dong hien thi
 
@@ -52,11 +49,13 @@ void display_show_measurement(int16_t temperature_tenths, uint16_t humidity_tent
   snprintf(line, sizeof(line), "Period: %lu ms", (unsigned long)period_milliseconds); //Chu ky doc cam bien
   GLIB_drawStringOnLine(&glib_context, line, 8, GLIB_ALIGN_LEFT, 5, 0, true); //Dong 8: chu ky doc
 
+  snprintf(line, sizeof(line), "Filter: %lu", (unsigned long)filter_window); //So mau loc trung binh
+  GLIB_drawStringOnLine(&glib_context, line, 9, GLIB_ALIGN_LEFT, 5, 0, true); //Dong 9: bo loc
+
   DMD_updateDisplay(); //Day bo dem ra man hinh
 }
 
-void display_show_error(const char *message)
-{
+void display_show_error(const char *message){
   GLIB_setFont(&glib_context, (GLIB_Font_t *)&GLIB_FontNormal8x8); //Font 8x8
   GLIB_drawStringOnLine(&glib_context, "                ", 11, GLIB_ALIGN_LEFT, 0, 0, true); //Xoa dong 11 bang 16 dau cach
   GLIB_drawStringOnLine(&glib_context, message, 11, GLIB_ALIGN_LEFT, 5, 0, true); //Dong 11: thong bao loi, giu nguyen gia tri do cu

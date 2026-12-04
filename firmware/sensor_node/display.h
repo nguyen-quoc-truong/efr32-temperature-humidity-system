@@ -5,7 +5,7 @@
 #include <stdbool.h> //Kieu bool
 
 void display_init(void); //Bat nguon va khoi tao LCD
-void display_show_measurement(int16_t temperature_tenths, uint16_t humidity_tenths, uint32_t period_milliseconds); //Hien ket qua do
+void display_show_measurement(int16_t temperature_tenths, uint16_t humidity_tenths, uint32_t period_milliseconds, uint32_t filter_window);
 void display_show_error(const char *message); //Hien thong bao loi o dong 11
 
 #endif
