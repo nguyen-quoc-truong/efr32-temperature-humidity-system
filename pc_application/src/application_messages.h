@@ -3,15 +3,21 @@
 
 #include <windows.h> //Hang so WM_APP
 
-#define WM_APP_SERIAL_LINE (WM_APP + 1) //Nhan du 1 dong, long_parameter la chuoi cap phat bang malloc, nguoi nhan phai free
+#define WM_APP_SERIAL_LINE (WM_APP + 1) //Nhan du 1 dong, word_parameter la so phien cong COM hoac LINE_SOURCE_SIMULATION, long_parameter la chuoi cap phat bang malloc, nguoi nhan phai free
 #define WM_APP_SERIAL_DISCONNECTED (WM_APP + 2) //Thread doc bao cong COM loi, word_parameter la so phien, long_parameter la ma loi Win32
 
-#define TIMER_SIMULATION 1 //Timer tao du lieu gia trong che do mo phong
+#define LINE_SOURCE_SIMULATION 0 //word_parameter cua dong do bo mo phong gui, so phien cong COM luon tu 1 tro len
+
+#define TIMER_SIMULATION 1 //Timer chu ky do gia trong che do mo phong
+#define TIMER_SIMULATION_SECOND_SENSOR 2 //Timer 1 lan, cam bien thu 2 gui sau cam bien dau 80 ms giong firmware
+#define TIMER_RECONNECT 3 //Timer thu ket noi lai cong COM moi 2 s
+#define TIMER_SENSOR_STATE 4 //Timer kiem tra cam bien qua 3 chu ky khong co du lieu
 
 #define CONTROL_COMBO_PORT 1001 //ComboBox chon cong COM
 #define CONTROL_BUTTON_REFRESH_PORTS 1002 //Nut doc lai danh sach cong COM
 #define CONTROL_BUTTON_CONNECT 1003 //Nut Connect/Disconnect
 #define CONTROL_CHECK_SIMULATION 1004 //Checkbox bat che do mo phong
+#define CONTROL_CHECK_AUTO_RECONNECT 1005 //Checkbox tu ket noi lai khi mat cong COM
 #define CONTROL_EDIT_PERIOD 1101 //O nhap chu ky doc
 #define CONTROL_EDIT_ADVERTISING 1102 //O nhap chu ky quang ba
 #define CONTROL_EDIT_FILTER 1103 //O nhap so mau loc
@@ -28,6 +34,9 @@
 #define CONTROL_RADIO_HISTORY 1306 //Do thi che do History
 #define CONTROL_CHART 1401 //Control do thi
 #define CONTROL_LIST_HISTORY 1402 //ListView bang lich su
+#define CONTROL_LIST_REJECTED 1403 //ListView cac dong bi loai
+#define CONTROL_RADIO_TABLE_MEASUREMENTS 1404 //Bang hien ban ghi do
+#define CONTROL_RADIO_TABLE_REJECTED 1405 //Bang hien dong bi loai
 #define CONTROL_STATUS_BAR 1501 //Thanh trang thai
 
 #endif //Het APPLICATION_MESSAGES_H

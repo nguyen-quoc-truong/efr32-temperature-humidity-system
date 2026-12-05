@@ -8,26 +8,57 @@
 
 #define ERROR_TEXT_LENGTH 512 //Do dai toi da chuoi loi
 #define BUSY_TIMEOUT_MILLISECONDS 2000 //Cho toi da 2 s neu file DB dang bi chuong trinh khac khoa
+#define UPGRADE_MESSAGE_LENGTH 256 //Do dai toi da thong bao nang cap schema
 #define FILTER_CLAUSE " WHERE (?1 IS NULL OR timestamp>=datetime('now', 'localtime', ?1)) AND (?2 IS NULL OR sensor=?2)" //Loc khoang thoi gian va cam bien bang tham so, khong ghep chuoi
+#define RANGE_CLAUSE " WHERE (?1 IS NULL OR timestamp>=datetime('now', 'localtime', ?1))" //Chi loc khoang thoi gian, dung cho bang rejected_measurements
+#define STRINGIFY_VALUE(value) #value //Doi doi so macro thanh chuoi
+#define STRINGIFY(value) STRINGIFY_VALUE(value) //Mo macro truoc roi moi doi thanh chuoi, dung cho PRAGMA user_version
+
+static const char *const PAIR_FROM_SQL = //Ghep moi ban ghi cam bien 1 (?2) voi ban ghi cam bien 2 (?3) gan nhat, lech toi da 1 s, la cung 1 lan do
+  " FROM measurements AS first" //Ban ghi cam bien 1
+  " JOIN measurements AS second ON second.id=(" //Ban ghi cam bien 2 duoc chon boi truy van con
+  "SELECT candidate.id FROM measurements AS candidate" //Cac ung vien cua cam bien 2
+  " WHERE candidate.sensor=?3" //Dung ten cam bien 2
+  " AND candidate.timestamp BETWEEN datetime(first.timestamp, '-1 seconds') AND datetime(first.timestamp, '+1 seconds')" //Lech toi da 1 s, dung chi muc (sensor, timestamp)
+  " ORDER BY abs(julianday(candidate.timestamp) - julianday(first.timestamp)), candidate.timestamp DESC" //Gan nhat truoc, bang nhau thi lay ban ghi sau vi AHT20 gui sau DHT22 80 ms
+  " LIMIT 1)" //Chi 1 ban ghi, tranh 1 lan do bi dem 2 lan
+  " WHERE first.sensor=?2" //Dung ten cam bien 1
+  " AND (?1 IS NULL OR first.timestamp>=datetime('now', 'localtime', ?1))"; //Khoang thoi gian da chon
 
 static sqlite3 *database = NULL; //Ket noi DB dang mo
 static sqlite3_stmt *insert_measurement_statement = NULL; //Cau lenh INSERT measurements chuan bi san
+static sqlite3_stmt *insert_rejected_statement = NULL; //Cau lenh INSERT rejected_measurements chuan bi san
 static sqlite3_stmt *insert_event_statement = NULL; //Cau lenh INSERT events chuan bi san
+static long long duplicate_count = 0; //So ban ghi trung da bo qua tu luc mo chuong trinh
 static char last_error[ERROR_TEXT_LENGTH] = ""; //Loi gan nhat
+static char upgrade_message[UPGRADE_MESSAGE_LENGTH] = ""; //Mo ta nang cap schema lan mo gan nhat
 
-static const char *const CREATE_TABLES_SQL = //Tao bang va chi muc neu chua co
+static const char *const CREATE_TABLES_SQL = //Tao bang chua co, DB moi co san cot sequence
   "CREATE TABLE IF NOT EXISTS measurements (" //Bang du lieu do
   "id INTEGER PRIMARY KEY AUTOINCREMENT, " //Khoa chinh tu tang
   "timestamp TEXT NOT NULL, " //'YYYY-MM-DD HH:MM:SS' gio dia phuong
   "sensor TEXT NOT NULL, " //Ten cam bien
   "temperature REAL NOT NULL, " //Nhiet do
-  "humidity REAL NOT NULL);" //Do am
-  "CREATE INDEX IF NOT EXISTS index_measurements_timestamp ON measurements(timestamp);" //Chi muc de loc theo thoi gian nhanh
+  "humidity REAL NOT NULL, " //Do am
+  "sequence INTEGER);" //So thu tu goi tin, firmware hien chua gui nen de NULL
   "CREATE TABLE IF NOT EXISTS events (" //Bang su kien
   "id INTEGER PRIMARY KEY AUTOINCREMENT, " //Khoa chinh tu tang
   "timestamp TEXT NOT NULL, " //Thoi diem
   "direction TEXT NOT NULL, " //'RX' hoac 'TX'
-  "message TEXT NOT NULL);"; //CONFIG, OK, ERROR va cac lenh da gui
+  "message TEXT NOT NULL);" //CONFIG, OK, ERROR, STATUS va cac lenh da gui
+  "CREATE TABLE IF NOT EXISTS rejected_measurements (" //Bang dong DATA bi loai
+  "id INTEGER PRIMARY KEY AUTOINCREMENT, " //Khoa chinh tu tang
+  "timestamp TEXT NOT NULL, " //Thoi diem nhan
+  "raw_line TEXT NOT NULL, " //Dong goc board gui
+  "reason TEXT NOT NULL);"; //Ly do loai
+
+static const char *const CREATE_INDEXES_SQL = //Tao chi muc, chay sau khi da xoa ban ghi trung
+  "CREATE INDEX IF NOT EXISTS index_measurements_timestamp ON measurements(timestamp);" //Loc theo thoi gian nhanh
+  "CREATE UNIQUE INDEX IF NOT EXISTS index_measurements_unique ON measurements(sensor, timestamp);" //Chong ghi trung, INSERT OR IGNORE dua vao chi muc nay
+  "CREATE INDEX IF NOT EXISTS index_rejected_timestamp ON rejected_measurements(timestamp);"; //Lay dong bi loai moi nhat nhanh
+
+static const char *const REMOVE_DUPLICATES_SQL = //Xoa ban ghi trung cua DB cu, giu ban ghi id nho nhat
+  "DELETE FROM measurements WHERE id NOT IN (SELECT MIN(id) FROM measurements GROUP BY sensor, timestamp);"; //Moi cap (sensor, timestamp) con 1 dong
 
 static void set_error(const char *context){ //Ghi loi gan nhat kem thong bao cua SQLite
   if (database==NULL){ //Chua co ket noi
@@ -94,7 +125,90 @@ bool database_build_default_path(char *path, size_t size){ //Duong dan measureme
   return true; //Thanh cong
 } //Het ham database_build_default_path
 
-bool database_open(const char *path){ //Mo DB va chuan bi cau lenh
+static bool execute_sql(const char *sql, const char *context){ //Chay chuoi SQL co dinh, khong chua du lieu nguoi dung
+  if (sqlite3_exec(database, sql, NULL, NULL, NULL)!=SQLITE_OK){ //Chay loi
+    set_error(context); //Ghi loi kem noi dung SQLite
+    return false; //That bai
+  } //Het kiem tra chay
+  return true; //Thanh cong
+} //Het ham execute_sql
+
+static bool read_integer(const char *sql, int *value, const char *context){ //Chay truy van tra 1 so nguyen, vi du PRAGMA user_version
+  sqlite3_stmt *statement = NULL; //Cau lenh
+  bool success = false; //Ket qua
+
+  if (sqlite3_prepare_v2(database, sql, -1, &statement, NULL)!=SQLITE_OK){ //Chuan bi loi
+    set_error(context); //Ghi loi
+    return false; //That bai
+  } //Het kiem tra chuan bi
+  if (sqlite3_step(statement)==SQLITE_ROW){ //Co 1 dong ket qua
+    *value = sqlite3_column_int(statement, 0); //Doc so
+    success = true; //Thanh cong
+  } else { //Loi
+    set_error(context); //Ghi loi
+  } //Het kiem tra ket qua
+  sqlite3_finalize(statement); //Giai phong
+  return success; //Tra ket qua
+} //Het ham read_integer
+
+static bool upgrade_schema(void){ //Tao bang moi va nang cap DB cu len DATABASE_SCHEMA_VERSION trong 1 transaction
+  int version = 0; //PRAGMA user_version hien tai
+  int has_sequence = 0; //Bang measurements da co cot sequence
+  int removed_count = 0; //So ban ghi trung da xoa
+  bool added_column = false; //Da them cot sequence
+  const char *column_text = "already present"; //Mo ta cot sequence trong thong bao
+
+  upgrade_message[0] = '\0'; //Chua nang cap gi
+  if (read_integer("PRAGMA user_version;", &version, "Cannot read schema version")==false){ //Doc phien ban schema
+    return false; //That bai
+  } //Het kiem tra doc phien ban
+  if (execute_sql("BEGIN IMMEDIATE;", "Cannot start upgrade")==false){ //Khoa ghi ngay, loi giua chung thi ROLLBACK, DB cu khong hong
+    return false; //That bai
+  } //Het kiem tra BEGIN
+  if (execute_sql(CREATE_TABLES_SQL, "Cannot create tables")==false){ //Tao bang chua co
+    execute_sql("ROLLBACK;", "Rollback failed"); //Huy thay doi
+    return false; //That bai
+  } //Het kiem tra tao bang
+  if (read_integer("SELECT COUNT(*) FROM pragma_table_info('measurements') WHERE name='sequence';", &has_sequence, "Cannot read table columns")==false){ //Kiem tra cot sequence
+    execute_sql("ROLLBACK;", "Rollback failed"); //Huy thay doi
+    return false; //That bai
+  } //Het kiem tra doc cot
+  if (has_sequence==0){ //DB tao boi phien ban cu
+    if (execute_sql("ALTER TABLE measurements ADD COLUMN sequence INTEGER;", "Cannot add column sequence")==false){ //Them cot, ban ghi cu co sequence NULL
+      execute_sql("ROLLBACK;", "Rollback failed"); //Huy thay doi
+      return false; //That bai
+    } //Het kiem tra ALTER TABLE
+    added_column = true; //Ghi nhan de bao
+  } //Het kiem tra cot sequence
+  if (version<DATABASE_SCHEMA_VERSION){ //DB cu chua co chi muc UNIQUE, co the dang co ban ghi trung
+    if (execute_sql(REMOVE_DUPLICATES_SQL, "Cannot remove duplicate rows")==false){ //Xoa trung, giu id nho nhat
+      execute_sql("ROLLBACK;", "Rollback failed"); //Huy thay doi
+      return false; //That bai
+    } //Het kiem tra xoa trung
+    removed_count = sqlite3_changes(database); //So dong vua xoa
+  } //Het kiem tra phien ban
+  if ((execute_sql(CREATE_INDEXES_SQL, "Cannot create indexes")==false) || (execute_sql("PRAGMA user_version=" STRINGIFY(DATABASE_SCHEMA_VERSION) ";", "Cannot write schema version")==false)){ //Tao chi muc UNIQUE sau khi het trung, ghi phien ban
+    execute_sql("ROLLBACK;", "Rollback failed"); //Huy thay doi
+    return false; //That bai
+  } //Het kiem tra chi muc
+  if (execute_sql("COMMIT;", "Cannot commit upgrade")==false){ //Ghi xuong file
+    execute_sql("ROLLBACK;", "Rollback failed"); //Huy thay doi
+    return false; //That bai
+  } //Het kiem tra COMMIT
+  if ((version<DATABASE_SCHEMA_VERSION) && ((added_column) || (removed_count>0))){ //Co nang cap DB cu
+    if (added_column){ //Vua them cot
+      column_text = "added"; //Bao da them
+    } //Het kiem tra them cot
+    snprintf(upgrade_message, sizeof(upgrade_message), "Database upgraded from schema %d to %d: column sequence %s, %d duplicate row(s) removed", version, DATABASE_SCHEMA_VERSION, column_text, removed_count); //Mo ta de ghi log
+  } //Het kiem tra co nang cap
+  return true; //Thanh cong
+} //Het ham upgrade_schema
+
+const char *database_upgrade_message(void){ //Mo ta nang cap lan mo gan nhat
+  return upgrade_message; //Chuoi tinh, rong neu khong nang cap
+} //Het ham database_upgrade_message
+
+bool database_open(const char *path){ //Mo DB, nang cap schema va chuan bi cau lenh
   if (database!=NULL){ //Da mo roi
     return true; //Khong mo lai
   } //Het kiem tra da mo
@@ -108,16 +222,20 @@ bool database_open(const char *path){ //Mo DB va chuan bi cau lenh
     database_close(); //Dong DB
     return false; //That bai
   } //Het kiem tra busy timeout
-  if (sqlite3_exec(database, CREATE_TABLES_SQL, NULL, NULL, NULL)!=SQLITE_OK){ //Tao bang, chuoi SQL co dinh khong chua du lieu nguoi dung
-    set_error("Cannot create tables"); //Ghi loi
-    database_close(); //Dong DB
+  if (upgrade_schema()==false){ //Tao bang, nang cap DB cu
+    database_close(); //Dong DB, last_error da co noi dung
     return false; //That bai
-  } //Het kiem tra tao bang
-  if (sqlite3_prepare_v2(database, "INSERT INTO measurements (timestamp, sensor, temperature, humidity) VALUES (?1, ?2, ?3, ?4);", -1, &insert_measurement_statement, NULL)!=SQLITE_OK){ //Chuan bi 1 lan, dung lai cho moi ban ghi
+  } //Het kiem tra nang cap
+  if (sqlite3_prepare_v2(database, "INSERT OR IGNORE INTO measurements (timestamp, sensor, temperature, humidity, sequence) VALUES (?1, ?2, ?3, ?4, NULL);", -1, &insert_measurement_statement, NULL)!=SQLITE_OK){ //Trung (sensor, timestamp) thi bo qua, khong bao loi
     set_error("Cannot prepare insert measurement"); //Ghi loi
     database_close(); //Dong DB
     return false; //That bai
   } //Het kiem tra chuan bi insert measurements
+  if (sqlite3_prepare_v2(database, "INSERT INTO rejected_measurements (timestamp, raw_line, reason) VALUES (?1, ?2, ?3);", -1, &insert_rejected_statement, NULL)!=SQLITE_OK){ //Chuan bi insert dong bi loai
+    set_error("Cannot prepare insert rejected"); //Ghi loi
+    database_close(); //Dong DB
+    return false; //That bai
+  } //Het kiem tra chuan bi insert rejected_measurements
   if (sqlite3_prepare_v2(database, "INSERT INTO events (timestamp, direction, message) VALUES (?1, ?2, ?3);", -1, &insert_event_statement, NULL)!=SQLITE_OK){ //Chuan bi insert events
     set_error("Cannot prepare insert event"); //Ghi loi
     database_close(); //Dong DB
@@ -129,6 +247,8 @@ bool database_open(const char *path){ //Mo DB va chuan bi cau lenh
 void database_close(void){ //Dong DB
   sqlite3_finalize(insert_measurement_statement); //Giai phong cau lenh, NULL thi khong lam gi
   insert_measurement_statement = NULL; //Danh dau da giai phong
+  sqlite3_finalize(insert_rejected_statement); //Giai phong cau lenh
+  insert_rejected_statement = NULL; //Danh dau da giai phong
   sqlite3_finalize(insert_event_statement); //Giai phong cau lenh
   insert_event_statement = NULL; //Danh dau da giai phong
   if (database!=NULL){ //Dang co ket noi
@@ -147,20 +267,58 @@ const char *database_last_error(void){ //Tra chuoi loi gan nhat
   return last_error; //Chuoi tinh, khong can giai phong
 } //Het ham database_last_error
 
-bool database_insert_measurement(const char *timestamp, const char *sensor, double temperature, double humidity){ //Them 1 ban ghi do
-  bool success; //Ket qua
+bool database_validate_measurement(double temperature, double humidity, char *reason, size_t reason_size){ //Kiem tra pham vi truoc khi luu
+  if ((temperature<DATABASE_TEMPERATURE_MINIMUM) || (temperature>DATABASE_TEMPERATURE_MAXIMUM)){ //Nhiet do ngoai [-40, 85]
+    snprintf(reason, reason_size, "Temperature %.1f out of range [%.0f, %.0f]", temperature, DATABASE_TEMPERATURE_MINIMUM, DATABASE_TEMPERATURE_MAXIMUM); //Ghi ly do kem gia tri
+    return false; //Vo ly
+  } //Het kiem tra nhiet do
+  if ((humidity<DATABASE_HUMIDITY_MINIMUM) || (humidity>DATABASE_HUMIDITY_MAXIMUM)){ //Do am ngoai [0, 100]
+    snprintf(reason, reason_size, "Humidity %.1f out of range [%.0f, %.0f]", humidity, DATABASE_HUMIDITY_MINIMUM, DATABASE_HUMIDITY_MAXIMUM); //Ghi ly do kem gia tri
+    return false; //Vo ly
+  } //Het kiem tra do am
+  reason[0] = '\0'; //Khong co ly do
+  return true; //Hop le
+} //Het ham database_validate_measurement
+
+database_insert_result_t database_insert_measurement(const char *timestamp, const char *sensor, double temperature, double humidity){ //Them 1 ban ghi do, trung thi bo qua
+  database_insert_result_t result = DATABASE_INSERT_FAILED; //Ket qua, mac dinh loi
+  bool success; //Gan tham so va chay thanh cong
 
   if ((check_open()==false) || (insert_measurement_statement==NULL)){ //DB chua san sang
-    return false; //That bai
+    return DATABASE_INSERT_FAILED; //That bai
   } //Het kiem tra DB
   success = (sqlite3_bind_text(insert_measurement_statement, 1, timestamp, -1, SQLITE_TRANSIENT)==SQLITE_OK) && (sqlite3_bind_text(insert_measurement_statement, 2, sensor, -1, SQLITE_TRANSIENT)==SQLITE_OK) && (sqlite3_bind_double(insert_measurement_statement, 3, temperature)==SQLITE_OK) && (sqlite3_bind_double(insert_measurement_statement, 4, humidity)==SQLITE_OK) && (sqlite3_step(insert_measurement_statement)==SQLITE_DONE); //Gan 4 tham so roi chay, dung lai o buoc loi dau tien
   if (success==false){ //Co buoc loi
     set_error("Insert measurement failed"); //Ghi loi truoc khi reset
-  } //Het kiem tra loi
+  } else if (sqlite3_changes(database)==0){ //INSERT OR IGNORE khong them dong nao vi trung chi muc UNIQUE
+    duplicate_count++; //Dem ban ghi trung
+    result = DATABASE_INSERT_DUPLICATE; //Bao trung
+  } else { //Da them 1 dong
+    result = DATABASE_INSERT_STORED; //Bao da luu
+  } //Het kiem tra ket qua
   sqlite3_reset(insert_measurement_statement); //San sang cho lan sau
   sqlite3_clear_bindings(insert_measurement_statement); //Xoa tham so cu
-  return success; //Tra ket qua
+  return result; //Tra ket qua
 } //Het ham database_insert_measurement
+
+bool database_insert_rejected(const char *timestamp, const char *raw_line, const char *reason){ //Luu 1 dong bi loai
+  bool success; //Ket qua
+
+  if ((check_open()==false) || (insert_rejected_statement==NULL)){ //DB chua san sang
+    return false; //That bai
+  } //Het kiem tra DB
+  success = (sqlite3_bind_text(insert_rejected_statement, 1, timestamp, -1, SQLITE_TRANSIENT)==SQLITE_OK) && (sqlite3_bind_text(insert_rejected_statement, 2, raw_line, -1, SQLITE_TRANSIENT)==SQLITE_OK) && (sqlite3_bind_text(insert_rejected_statement, 3, reason, -1, SQLITE_TRANSIENT)==SQLITE_OK) && (sqlite3_step(insert_rejected_statement)==SQLITE_DONE); //Gan 3 tham so roi chay
+  if (success==false){ //Co buoc loi
+    set_error("Insert rejected line failed"); //Ghi loi
+  } //Het kiem tra loi
+  sqlite3_reset(insert_rejected_statement); //San sang cho lan sau
+  sqlite3_clear_bindings(insert_rejected_statement); //Xoa tham so cu
+  return success; //Tra ket qua
+} //Het ham database_insert_rejected
+
+long long database_duplicate_count(void){ //So ban ghi trung da bo qua
+  return duplicate_count; //Dem trong phien chay nay
+} //Het ham database_duplicate_count
 
 bool database_insert_event(const char *timestamp, const char *direction, const char *message){ //Them 1 su kien
   bool success; //Ket qua
@@ -198,6 +356,122 @@ bool database_count_measurements(long long *count){ //Dem tong so ban ghi
   sqlite3_finalize(statement); //Giai phong cau lenh
   return success; //Tra ket qua
 } //Het ham database_count_measurements
+
+bool database_count_rejected(const char *range_modifier, long long *count){ //Dem dong bi loai trong khoang
+  sqlite3_stmt *statement = NULL; //Cau lenh dem
+  bool success = false; //Ket qua
+
+  *count = 0; //Mac dinh 0
+  if (check_open()==false){ //DB chua mo
+    return false; //That bai
+  } //Het kiem tra DB
+  if (sqlite3_prepare_v2(database, "SELECT COUNT(*) FROM rejected_measurements" RANGE_CLAUSE ";", -1, &statement, NULL)!=SQLITE_OK){ //Chuan bi cau lenh
+    set_error("Count rejected failed"); //Ghi loi
+    return false; //That bai
+  } //Het kiem tra chuan bi
+  if ((bind_optional_text(statement, 1, range_modifier)) && (sqlite3_step(statement)==SQLITE_ROW)){ //Gan khoang thoi gian roi chay
+    *count = sqlite3_column_int64(statement, 0); //Doc so dem
+    success = true; //Thanh cong
+  } else { //Loi
+    set_error("Count rejected failed"); //Ghi loi
+  } //Het kiem tra ket qua
+  sqlite3_finalize(statement); //Giai phong cau lenh
+  return success; //Tra ket qua
+} //Het ham database_count_rejected
+
+static bool prepare_comparison(const char *select_sql, const char *suffix_sql, const char *range_modifier, const char *first_sensor, const char *second_sensor, sqlite3_stmt **statement){ //Ghep SELECT voi PAIR_FROM_SQL, chuan bi va gan 3 tham so
+  char sql[2048]; //Cau lenh day du
+  int written = snprintf(sql, sizeof(sql), "%s%s%s", select_sql, PAIR_FROM_SQL, suffix_sql); //Chi ghep chuoi co dinh, du lieu nguoi dung di qua tham so
+
+  if ((written<0) || ((size_t)written>=sizeof(sql))){ //Bo dem khong du
+    snprintf(last_error, sizeof(last_error), "Comparison query too long"); //Ghi loi
+    return false; //That bai
+  } //Het kiem tra do dai
+  if (sqlite3_prepare_v2(database, sql, -1, statement, NULL)!=SQLITE_OK){ //Chuan bi loi
+    set_error("Comparison query failed"); //Ghi loi
+    return false; //That bai
+  } //Het kiem tra chuan bi
+  if ((bind_optional_text(*statement, 1, range_modifier)==false) || (sqlite3_bind_text(*statement, 2, first_sensor, -1, SQLITE_TRANSIENT)!=SQLITE_OK) || (sqlite3_bind_text(*statement, 3, second_sensor, -1, SQLITE_TRANSIENT)!=SQLITE_OK)){ //Gan khoang, cam bien 1, cam bien 2
+    set_error("Comparison query failed"); //Ghi loi
+    sqlite3_finalize(*statement); //Giai phong
+    *statement = NULL; //Danh dau da giai phong
+    return false; //That bai
+  } //Het kiem tra gan tham so
+  return true; //Thanh cong
+} //Het ham prepare_comparison
+
+bool database_query_comparison(const char *range_modifier, const char *first_sensor, const char *second_sensor, database_comparison_t *comparison){ //So sanh 2 cam bien bang SQL JOIN
+  sqlite3_stmt *statement = NULL; //Cau lenh truy van
+  int step_result; //Ket qua sqlite3_step
+
+  memset(comparison, 0, sizeof(*comparison)); //Mac dinh 0 cap
+  if (check_open()==false){ //DB chua mo
+    return false; //That bai
+  } //Het kiem tra DB
+  if (prepare_comparison("SELECT COUNT(*), AVG(first.temperature - second.temperature), AVG(first.humidity - second.humidity)", ";", range_modifier, first_sensor, second_sensor, &statement)==false){ //Trung binh chenh lech trong khoang
+    return false; //That bai
+  } //Het kiem tra chuan bi
+  if (sqlite3_step(statement)!=SQLITE_ROW){ //Ham gop luon tra 1 dong, khong co la loi
+    set_error("Comparison query failed"); //Ghi loi
+    sqlite3_finalize(statement); //Giai phong
+    return false; //That bai
+  } //Het kiem tra ket qua
+  comparison->pair_count = sqlite3_column_int64(statement, 0); //So cap
+  comparison->average_temperature_difference = sqlite3_column_double(statement, 1); //AVG nhiet do, NULL thanh 0 khi khong co cap
+  comparison->average_humidity_difference = sqlite3_column_double(statement, 2); //AVG do am
+  sqlite3_finalize(statement); //Giai phong cau lenh
+  if (comparison->pair_count==0){ //Khong co cap nao
+    return true; //Khong can tim cap moi nhat
+  } //Het kiem tra so cap
+  if (prepare_comparison("SELECT first.timestamp, first.temperature - second.temperature, first.humidity - second.humidity", " ORDER BY first.timestamp DESC, first.id DESC LIMIT 1;", range_modifier, first_sensor, second_sensor, &statement)==false){ //Cap moi nhat
+    return false; //That bai
+  } //Het kiem tra chuan bi
+  step_result = sqlite3_step(statement); //Doc cap moi nhat
+  if (step_result==SQLITE_ROW){ //Co cap
+    copy_column_text(statement, 0, comparison->latest_timestamp, sizeof(comparison->latest_timestamp)); //Thoi diem
+    comparison->latest_temperature_difference = sqlite3_column_double(statement, 1); //Chenh lech nhiet do
+    comparison->latest_humidity_difference = sqlite3_column_double(statement, 2); //Chenh lech do am
+  } else if (step_result!=SQLITE_DONE){ //Loi
+    set_error("Comparison query failed"); //Ghi loi
+    sqlite3_finalize(statement); //Giai phong
+    return false; //That bai
+  } //Het kiem tra ket qua
+  sqlite3_finalize(statement); //Giai phong cau lenh
+  return true; //Thanh cong
+} //Het ham database_query_comparison
+
+int database_query_rejected(database_rejected_t *rows, int maximum_rows){ //Cac dong bi loai moi nhat truoc
+  sqlite3_stmt *statement = NULL; //Cau lenh truy van
+  int count = 0; //So dong da doc
+  int step_result; //Ket qua sqlite3_step
+
+  if (check_open()==false){ //DB chua mo
+    return -1; //Bao loi
+  } //Het kiem tra DB
+  if (sqlite3_prepare_v2(database, "SELECT timestamp, raw_line, reason FROM rejected_measurements ORDER BY id DESC LIMIT ?1;", -1, &statement, NULL)!=SQLITE_OK){ //id tang dan theo thoi gian nhan
+    set_error("Rejected query failed"); //Ghi loi
+    return -1; //Bao loi
+  } //Het kiem tra chuan bi
+  if (sqlite3_bind_int(statement, 1, maximum_rows)!=SQLITE_OK){ //Gioi han so dong
+    set_error("Rejected query failed"); //Ghi loi
+    sqlite3_finalize(statement); //Giai phong
+    return -1; //Bao loi
+  } //Het kiem tra gan tham so
+  step_result = sqlite3_step(statement); //Doc dong dau
+  while ((step_result==SQLITE_ROW) && (count<maximum_rows)){ //Con dong va con cho
+    copy_column_text(statement, 0, rows[count].timestamp, sizeof(rows[count].timestamp)); //Cot thoi gian
+    copy_column_text(statement, 1, rows[count].raw_line, sizeof(rows[count].raw_line)); //Cot dong goc
+    copy_column_text(statement, 2, rows[count].reason, sizeof(rows[count].reason)); //Cot ly do
+    count++; //Them 1 dong
+    step_result = sqlite3_step(statement); //Doc dong tiep
+  } //Het vong lap doc dong
+  if ((step_result!=SQLITE_DONE) && (step_result!=SQLITE_ROW)){ //Dung vi loi
+    set_error("Rejected query failed"); //Ghi loi
+    count = -1; //Bao loi
+  } //Het kiem tra loi
+  sqlite3_finalize(statement); //Giai phong cau lenh
+  return count; //Tra so dong
+} //Het ham database_query_rejected
 
 bool database_query_statistics(const char *range_modifier, const char *sensor, database_statistics_t *statistics){ //Thong ke bang SQL
   sqlite3_stmt *statement = NULL; //Cau lenh thong ke
@@ -266,7 +540,7 @@ int database_query_history(const char *range_modifier, const char *sensor, datab
   return count; //Tra so dong
 } //Het ham database_query_history
 
-int database_query_sensors(char names[][PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH], int maximum_count){ //Cac ten cam bien khac nhau trong DB
+int database_query_sensors(char names[][DATABASE_SENSOR_NAME_LENGTH], int maximum_count){ //Cac ten cam bien khac nhau trong DB
   sqlite3_stmt *statement = NULL; //Cau lenh truy van
   int count = 0; //So ten da doc
   int step_result; //Ket qua sqlite3_step
@@ -285,7 +559,7 @@ int database_query_sensors(char names[][PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH], in
   } //Het kiem tra gan tham so
   step_result = sqlite3_step(statement); //Doc dong dau
   while ((step_result==SQLITE_ROW) && (count<maximum_count)){ //Con dong va con cho
-    copy_column_text(statement, 0, names[count], PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH); //Chep ten
+    copy_column_text(statement, 0, names[count], DATABASE_SENSOR_NAME_LENGTH); //Chep ten
     count++; //Them 1 ten
     step_result = sqlite3_step(statement); //Doc dong tiep
   } //Het vong lap doc ten

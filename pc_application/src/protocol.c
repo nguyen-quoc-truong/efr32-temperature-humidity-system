@@ -5,10 +5,7 @@
 #include "protocol.h" //Khai bao cac ham cua module nay
 
 #define FIELD_MAXIMUM_COUNT 8 //So truong toi da trong 1 dong, du cho DATA va CONFIG
-#define TEMPERATURE_MINIMUM (-100.0) //Nhiet do nho nhat chap nhan, ngoai muc nay coi la dong hong
-#define TEMPERATURE_MAXIMUM 150.0 //Nhiet do lon nhat chap nhan
-#define HUMIDITY_MINIMUM 0.0 //Do am nho nhat chap nhan
-#define HUMIDITY_MAXIMUM 100.0 //Do am lon nhat chap nhan
+#define DATA_FIELD_COUNT 4 //DATA,<cam bien>,<nhiet do>,<do am>
 #define NUMBER_MAXIMUM_DIGITS 12 //So chu so toi da cua 1 gia tri do, chong chuoi rac rat dai
 
 void protocol_line_assembler_reset(protocol_line_assembler_t *assembler){ //Xoa trang thai bo ghep dong
@@ -103,22 +100,33 @@ static bool is_valid_sensor_name(const char *name){ //Ten cam bien chi gom chu, 
   return true; //Ten hop le
 } //Het ham is_valid_sensor_name
 
-static bool parse_data_line(char *fields[], size_t field_count, protocol_line_t *result){ //Phan tich DATA,<cam bien>,<nhiet do>,<do am>
+static bool set_invalid_data(protocol_line_t *result, const char *reason){ //Danh dau dong DATA sai cu phap va ghi ly do
+  snprintf(result->message, sizeof(result->message), "%s", reason); //Ly do de luu vao bang rejected_measurements
+  result->type = PROTOCOL_LINE_INVALID_DATA; //Van la dong DATA nhung khong dung duoc
+  return true; //Bao da nhan ra dong, nguoi goi xem type
+} //Het ham set_invalid_data
+
+static bool parse_data_line(char *fields[], size_t field_count, protocol_line_t *result){ //Phan tich DATA,<cam bien>,<nhiet do>,<do am>, pham vi gia tri do database kiem tra
   double temperature; //Nhiet do doc duoc
   double humidity; //Do am doc duoc
 
-  if (field_count!=4){ //Phai dung 4 truong
-    return false; //Sai cu phap
+  if (field_count>FIELD_MAXIMUM_COUNT){ //split_fields bao qua nhieu truong
+    return set_invalid_data(result, "Too many fields, expected 4"); //Sai cu phap
+  } //Het kiem tra qua nhieu truong
+  if (field_count!=DATA_FIELD_COUNT){ //Phai dung 4 truong
+    snprintf(result->message, sizeof(result->message), "Wrong field count %u, expected 4", (unsigned int)field_count); //Ghi so truong nhan duoc
+    result->type = PROTOCOL_LINE_INVALID_DATA; //Dong DATA sai
+    return true; //Nguoi goi xem type
   } //Het kiem tra so truong
   if (is_valid_sensor_name(fields[1])==false){ //Ten cam bien sai
-    return false; //Sai cu phap
+    return set_invalid_data(result, "Invalid sensor name"); //Sai cu phap
   } //Het kiem tra ten
-  if ((parse_decimal(fields[2], &temperature)==false) || (parse_decimal(fields[3], &humidity)==false)){ //Gia tri khong phai so
-    return false; //Sai cu phap
-  } //Het kiem tra so
-  if ((temperature<TEMPERATURE_MINIMUM) || (temperature>TEMPERATURE_MAXIMUM) || (humidity<HUMIDITY_MINIMUM) || (humidity>HUMIDITY_MAXIMUM)){ //Gia tri vo ly
-    return false; //Coi la dong hong
-  } //Het kiem tra pham vi
+  if (parse_decimal(fields[2], &temperature)==false){ //Nhiet do khong phai so
+    return set_invalid_data(result, "Temperature is not a number"); //Sai cu phap
+  } //Het kiem tra nhiet do
+  if (parse_decimal(fields[3], &humidity)==false){ //Do am khong phai so
+    return set_invalid_data(result, "Humidity is not a number"); //Sai cu phap
+  } //Het kiem tra do am
   snprintf(result->measurement.sensor_name, sizeof(result->measurement.sensor_name), "%s", fields[1]); //Chep ten, da kiem tra do dai o tren
   result->measurement.temperature = temperature; //Luu nhiet do
   result->measurement.humidity = humidity; //Luu do am
@@ -163,8 +171,8 @@ static bool parse_configuration_line(char *fields[], size_t field_count, protoco
   return true; //Phan tich thanh cong
 } //Het ham parse_configuration_line
 
-static bool parse_message_line(const char *line, const char *prefix, protocol_line_type_t type, protocol_line_t *result){ //Phan tich OK,<..> hoac ERROR,<..>
-  size_t prefix_length = strlen(prefix); //Do dai "OK," hoac "ERROR,"
+static bool parse_message_line(const char *line, const char *prefix, protocol_line_type_t type, protocol_line_t *result){ //Phan tich OK,<..>, ERROR,<..> hoac STATUS,<..>
+  size_t prefix_length = strlen(prefix); //Do dai "OK,", "ERROR," hoac "STATUS,"
 
   if ((strncmp(line, prefix, prefix_length)!=0) || (line[prefix_length]=='\0')){ //Sai tien to hoac khong co noi dung
     return false; //Khong phai loai dong nay
@@ -197,18 +205,80 @@ bool protocol_parse_line(const char *line, protocol_line_t *result){ //Phan tich
   if (parse_message_line(copy, "ERROR,", PROTOCOL_LINE_ERROR, result)){ //Dong ERROR
     return true; //Xong
   } //Het kiem tra ERROR
-  field_count = split_fields(copy, fields, FIELD_MAXIMUM_COUNT); //Tach truong theo dau phay
+  if (parse_message_line(copy, "STATUS,", PROTOCOL_LINE_STATUS, result)){ //Dong STATUS
+    return true; //Xong
+  } //Het kiem tra STATUS
+  field_count = split_fields(copy, fields, FIELD_MAXIMUM_COUNT); //Tach truong theo dau phay, fields[0] luon co nghia
+  if (strcmp(fields[0], "DATA")==0){ //Dong du lieu do, ke ca khi qua nhieu truong
+    return parse_data_line(fields, field_count, result); //Phan tich DATA
+  } //Het kiem tra DATA
   if (field_count>FIELD_MAXIMUM_COUNT){ //Qua nhieu truong
     return false; //Dong khac
   } //Het kiem tra so truong
-  if (strcmp(fields[0], "DATA")==0){ //Dong du lieu do
-    return parse_data_line(fields, field_count, result); //Phan tich DATA
-  } //Het kiem tra DATA
   if (strcmp(fields[0], "CONFIG")==0){ //Dong cau hinh
     return parse_configuration_line(fields, field_count, result); //Phan tich CONFIG
   } //Het kiem tra CONFIG
   return false; //Dong khac, chi hien trong log
 } //Het ham protocol_parse_line
+
+typedef struct{ //1 mau su kien cam bien
+  protocol_line_type_t line_type; //Loai dong chua su kien
+  const char *suffix; //Phan sau ten cam bien
+  protocol_sensor_event_t event; //Su kien tuong ung
+} sensor_event_pattern_t; //Bang tra su kien
+
+static const sensor_event_pattern_t SENSOR_EVENT_PATTERNS[] = { //Cac su kien firmware gui, ten cam bien khong viet cung
+  {PROTOCOL_LINE_STATUS, "CONNECTED", PROTOCOL_SENSOR_EVENT_CONNECTED}, //Cam bien vua khoi tao duoc
+  {PROTOCOL_LINE_ERROR, "NOT FOUND", PROTOCOL_SENSOR_EVENT_NOT_FOUND}, //Cam bien khong tra loi
+  {PROTOCOL_LINE_ERROR, "READ FAILED", PROTOCOL_SENSOR_EVENT_READ_FAILED}, //Doc loi
+  {PROTOCOL_LINE_ERROR, "CRC ERROR", PROTOCOL_SENSOR_EVENT_CRC_ERROR}, //Sai CRC
+  {PROTOCOL_LINE_ERROR, "BUSY", PROTOCOL_SENSOR_EVENT_BUSY} //Cam bien chua do xong
+}; //Het mang SENSOR_EVENT_PATTERNS
+
+bool protocol_parse_sensor_event(const protocol_line_t *line, char *sensor_name, size_t size, protocol_sensor_event_t *event){ //Tach "<cam bien> <su kien>" tu dong STATUS, ERROR
+  char name[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien tach duoc
+  const char *space = strchr(line->message, ' '); //Dau cach dau tien ngan ten va su kien
+  size_t name_length; //Do dai ten
+  size_t index; //Chi so mau
+
+  if (((line->type!=PROTOCOL_LINE_STATUS) && (line->type!=PROTOCOL_LINE_ERROR)) || (space==NULL)){ //Khong phai STATUS, ERROR hoac khong co dau cach
+    return false; //Khong phai su kien cam bien
+  } //Het kiem tra loai dong
+  name_length = (size_t)(space - line->message); //So ky tu truoc dau cach
+  if ((name_length==0) || (name_length>=sizeof(name))){ //Ten rong hoac qua dai
+    return false; //Khong phai su kien cam bien
+  } //Het kiem tra do dai ten
+  memcpy(name, line->message, name_length); //Chep ten
+  name[name_length] = '\0'; //Ket thuc chuoi
+  if (is_valid_sensor_name(name)==false){ //Ten co ky tu la
+    return false; //Khong phai su kien cam bien
+  } //Het kiem tra ten
+  for (index = 0; index<sizeof(SENSOR_EVENT_PATTERNS)/sizeof(SENSOR_EVENT_PATTERNS[0]); index++){ //Thu tung mau
+    if ((SENSOR_EVENT_PATTERNS[index].line_type==line->type) && (strcmp(space + 1, SENSOR_EVENT_PATTERNS[index].suffix)==0)){ //Dung loai dong va dung phan sau
+      snprintf(sensor_name, size, "%s", name); //Tra ten cam bien
+      *event = SENSOR_EVENT_PATTERNS[index].event; //Tra loai su kien
+      return true; //Thanh cong
+    } //Het kiem tra mau
+  } //Het vong lap mau
+  return false; //Vi du "PERIOD OUT OF RANGE", "ADV FAILED" la loi lenh, khong phai loi cam bien
+} //Het ham protocol_parse_sensor_event
+
+const char *protocol_sensor_event_text(protocol_sensor_event_t event){ //Chu ngan gon de hien thi
+  switch (event){ //Chon theo su kien
+    case PROTOCOL_SENSOR_EVENT_CONNECTED: //Da ket noi
+      return "connected"; //Vi du "AHT20 connected"
+    case PROTOCOL_SENSOR_EVENT_NOT_FOUND: //Khong thay
+      return "not found"; //Vi du "AHT20 not found"
+    case PROTOCOL_SENSOR_EVENT_READ_FAILED: //Doc loi
+      return "read failed"; //Vi du "DHT22 read failed"
+    case PROTOCOL_SENSOR_EVENT_CRC_ERROR: //Sai CRC
+      return "CRC error"; //Vi du "AHT20 CRC error"
+    case PROTOCOL_SENSOR_EVENT_BUSY: //Dang ban
+      return "busy"; //Vi du "AHT20 busy"
+    default: //Su kien la
+      return "unknown event"; //Khong xay ra
+  } //Het switch su kien
+} //Het ham protocol_sensor_event_text
 
 bool protocol_parse_unsigned(const char *text, uint32_t *value){ //Doi chuoi chu so sang uint32_t
   uint64_t result = 0; //Dung 64 bit de phat hien tran

@@ -19,11 +19,17 @@
 #define CHART_COLOR_GRID RGB(210, 210, 210) //Mau luoi, xam nhat
 #define CHART_COLOR_AXIS RGB(90, 90, 90) //Mau khung va chu truc
 #define CHART_COLOR_BACKGROUND RGB(255, 255, 255) //Mau nen do thi
+#define CHART_LINE_STYLE_COUNT 5 //So kieu net: lien, gach, cham, gach cham, gach cham cham
+#define CHART_LEGEND_LABEL_LENGTH (CHART_SENSOR_NAME_LENGTH + 32) //Ten cam bien kem "Temperature" hoac "Humidity"
 
 typedef struct{ //Du lieu rieng cua moi control do thi
   chart_point_t points[CHART_MAXIMUM_POINTS]; //Cac diem, cu nhat truoc
   long long seconds[CHART_MAXIMUM_POINTS]; //Thoi diem moi diem doi ra giay, dung cho truc ngang
+  int series_index[CHART_MAXIMUM_POINTS]; //Diem thuoc cam bien nao, -1 la cam bien vuot CHART_MAXIMUM_SERIES
   int count; //So diem dang co
+  char series_names[CHART_MAXIMUM_SERIES][CHART_SENSOR_NAME_LENGTH]; //Ten cam bien theo thu tu xuat hien
+  int series_point_count[CHART_MAXIMUM_SERIES]; //So diem cua tung cam bien
+  int series_count; //So cam bien dang ve
   unsigned long period_milliseconds; //Chu ky do hien tai, dung tinh nguong ngat duong
   char title[CHART_TITLE_LENGTH]; //Tieu de
   HFONT font; //Font cua so cha gui qua WM_SETFONT
@@ -191,50 +197,175 @@ static void draw_text(HDC device_context, int x, int y, UINT alignment, COLORREF
   TextOut(device_context, x, y, text, (int)strlen(text)); //Ve chu
 } //Het ham draw_text
 
-static void draw_legend_line(HDC device_context, int x, int y, int length, COLORREF color, int pen_width){ //Ve doan mau ngan trong chu thich
-  HPEN pen = CreatePen(PS_SOLID, pen_width, color); //But cung mau duong du lieu
-  HGDIOBJ old_pen = SelectObject(device_context, pen); //Chon but, nho but cu
+static HPEN create_series_pen(int series, int pen_width, COLORREF color){ //But theo kieu net cua cam bien: thu 1 lien, thu 2 gach, thu 3 cham...
+  LOGBRUSH brush; //Mau but
+  DWORD styles[6]; //Do dai cac doan ve va doan trong, nhan theo do day but
+  DWORD style_count = 0; //So phan tu dung trong styles
+  DWORD unit = (DWORD)pen_width; //1 don vi bang do day but de net tu co gian theo DPI
+  HPEN pen = NULL; //But tao duoc
 
-  MoveToEx(device_context, x, y, NULL); //Diem dau
-  LineTo(device_context, x + length, y); //Diem cuoi
+  brush.lbStyle = BS_SOLID; //To dac
+  brush.lbColor = color; //Cung mau cho cung dai luong
+  brush.lbHatch = 0; //Khong dung
+  switch (series%CHART_LINE_STYLE_COUNT){ //Chon kieu net
+    case 0: //Cam bien thu 1
+      break; //Net lien, khong can styles
+    case 1: //Cam bien thu 2
+      styles[0] = unit*4; //Gach dai
+      styles[1] = unit*2; //Khoang trong
+      style_count = 2; //Net gach
+      break; //Het net gach
+    case 2: //Cam bien thu 3
+      styles[0] = unit; //Cham
+      styles[1] = unit*2; //Khoang trong
+      style_count = 2; //Net cham
+      break; //Het net cham
+    case 3: //Cam bien thu 4
+      styles[0] = unit*4; //Gach
+      styles[1] = unit*2; //Trong
+      styles[2] = unit; //Cham
+      styles[3] = unit*2; //Trong
+      style_count = 4; //Net gach cham
+      break; //Het net gach cham
+    default: //Cam bien thu 5
+      styles[0] = unit*4; //Gach
+      styles[1] = unit*2; //Trong
+      styles[2] = unit; //Cham
+      styles[3] = unit*2; //Trong
+      styles[4] = unit; //Cham
+      styles[5] = unit*2; //Trong
+      style_count = 6; //Net gach cham cham
+      break; //Het net gach cham cham
+  } //Het switch kieu net
+  if (style_count==0){ //Net lien
+    pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND, unit, &brush, 0, NULL); //Dau tron cho duong lien mem
+  } else { //Net dut, CreatePen chi ve duoc net dut khi do day 1 nen dung but hinh hoc
+    pen = ExtCreatePen(PS_GEOMETRIC | PS_USERSTYLE | PS_ENDCAP_FLAT | PS_JOIN_ROUND, unit, &brush, style_count, styles); //Dau phang de khoang trong khong bi lap
+  } //Het chon kieu but
+  if (pen==NULL){ //He thong khong tao duoc but hinh hoc
+    pen = CreatePen(PS_SOLID, pen_width, color); //Dung net lien de van thay duong
+  } //Het kiem tra ExtCreatePen
+  return pen; //Nguoi goi phai DeleteObject
+} //Het ham create_series_pen
+
+static void draw_legend_line(HDC device_context, int x, int y, int length, int series, COLORREF color, int pen_width){ //Ve doan mau ngan trong chu thich, cung kieu net voi duong du lieu
+  HPEN pen = create_series_pen(series, pen_width, color); //But cung mau va kieu net
+  HGDIOBJ old_pen = SelectObject(device_context, pen); //Chon but, nho but cu
+  POINT line[2]; //2 dau doan
+
+  line[0].x = x; //Diem dau
+  line[0].y = y; //Diem dau
+  line[1].x = x + length; //Diem cuoi
+  line[1].y = y; //Diem cuoi
+  Polyline(device_context, line, 2); //Ve doan
   SelectObject(device_context, old_pen); //Tra but cu
   DeleteObject(pen); //Xoa but
 } //Het ham draw_legend_line
 
-static void draw_series(HDC device_context, const chart_data_t *data, const plot_area_t *area, bool temperature_series, const axis_range_t *axis, long long time_low, long long time_high, COLORREF color, int pen_width){ //Ve 1 duong du lieu
-  HPEN pen = CreatePen(PS_SOLID, pen_width, color); //But ve duong
-  HBRUSH brush = CreateSolidBrush(color); //To cham tai moi diem
-  HGDIOBJ old_pen = SelectObject(device_context, pen); //Chon but
-  HGDIOBJ old_brush = SelectObject(device_context, brush); //Chon co to
-  double axis_high = axis->minimum + axis->step*CHART_DIVISIONS; //Gia tri tai dinh truc
-  int marker_size = pen_width + 1; //Nua canh cham, theo do day but nen tu co gian theo DPI
+static int draw_legend(HDC device_context, const chart_data_t *data, int left, int right, int top, int line_height, int pen_width, bool draw){ //Chu thich "<cam bien> Temperature", "<cam bien> Humidity", tu xuong dong, tra ve so dong
+  char label[CHART_LEGEND_LABEL_LENGTH]; //Chu chu thich
+  SIZE label_size; //Kich thuoc chu
+  COLORREF color; //Mau theo dai luong
+  int sample_length = line_height*2; //Doan mau du dai de thay kieu net
+  int gap = line_height/2; //Khoang cach giua doan mau va chu
+  int x = left; //Vi tri ngang hien tai
+  int line_count = 1; //So dong chu thich
+  int entry_width; //Chieu rong 1 muc
+  int series; //Chi so cam bien
+  int quantity; //0 nhiet do, 1 do am
+  int y; //Dinh dong hien tai
+
+  for (series = 0; series<data->series_count; series++){ //Moi cam bien
+    for (quantity = 0; quantity<2; quantity++){ //Nhiet do roi do am
+      if (quantity==0){ //Nhiet do
+        snprintf(label, sizeof(label), "%s Temperature", data->series_names[series]); //Vi du "DHT22 Temperature"
+        color = CHART_COLOR_TEMPERATURE; //Mau do
+      } else { //Do am
+        snprintf(label, sizeof(label), "%s Humidity", data->series_names[series]); //Vi du "AHT20 Humidity"
+        color = CHART_COLOR_HUMIDITY; //Mau xanh
+      } //Het chon dai luong
+      GetTextExtentPoint32(device_context, label, (int)strlen(label), &label_size); //Do chieu rong chu
+      entry_width = sample_length + gap + label_size.cx + line_height; //Doan mau, khoang cach, chu, le sau
+      if ((x>left) && (x + entry_width>right)){ //Khong vua dong hien tai
+        x = left; //Ve dau dong
+        line_count++; //Them 1 dong
+      } //Het kiem tra xuong dong
+      if (draw){ //Lan ve that
+        y = top + (line_count - 1)*line_height; //Dinh dong
+        draw_legend_line(device_context, x, y + line_height/2, sample_length, series, color, pen_width); //Doan mau
+        draw_text(device_context, x + sample_length + gap, y, TA_LEFT | TA_TOP, color, label); //Chu
+      } //Het kiem tra ve
+      x += entry_width; //Sang muc sau
+    } //Het vong lap dai luong
+  } //Het vong lap cam bien
+  return line_count; //So dong da dung
+} //Het ham draw_legend
+
+static void draw_run(HDC device_context, const POINT *run, int length, HPEN line_pen, HPEN marker_pen, int marker_size, bool draw_markers){ //Ve 1 doan lien tuc khong co khoang trong
+  HGDIOBJ old_pen; //But cu
   int index; //Chi so diem
-  int x; //Toa do ngang
-  int y; //Toa do doc
+
+  if (length>=2){ //Du 2 diem moi co duong
+    old_pen = SelectObject(device_context, line_pen); //But kieu net cua cam bien
+    Polyline(device_context, run, length); //1 lan ve ca doan de kieu net gach, cham lien mach qua cac diem
+    SelectObject(device_context, old_pen); //Tra but cu
+  } //Het kiem tra so diem
+  if ((draw_markers==false) && (length>1)){ //Nhieu diem va doan dai
+    return; //Khong ve cham
+  } //Het kiem tra ve cham
+  old_pen = SelectObject(device_context, marker_pen); //Vien cham net lien
+  for (index = 0; index<length; index++){ //Cham tai moi diem, diem le loi luon co cham de khong bi mat
+    Rectangle(device_context, run[index].x - marker_size, run[index].y - marker_size, run[index].x + marker_size + 1, run[index].y + marker_size + 1); //Cham vuong
+  } //Het vong lap cham
+  SelectObject(device_context, old_pen); //Tra but cu
+} //Het ham draw_run
+
+static void draw_series(HDC device_context, const chart_data_t *data, const plot_area_t *area, int series, bool temperature_series, const axis_range_t *axis, long long time_low, long long time_high, COLORREF color, int pen_width){ //Ve 1 duong du lieu cua 1 cam bien
+  static POINT run[CHART_MAXIMUM_POINTS]; //Toa do doan dang gom, static vi chi thread giao dien ve
+  HPEN line_pen = create_series_pen(series, pen_width, color); //But kieu net cua cam bien
+  HPEN marker_pen = CreatePen(PS_SOLID, 1, color); //Vien cham
+  HBRUSH marker_brush; //Ruot cham: cam bien thu 1 to dac, cac cam bien khac rong
+  HGDIOBJ old_brush; //Co to cu
+  double axis_high = axis->minimum + axis->step*CHART_DIVISIONS; //Gia tri tai dinh truc
+  long long gap_seconds_limit = CHART_GAP_PERIOD_MULTIPLIER*(long long)data->period_milliseconds; //Nguong ngat duong, don vi ms
+  long long previous_seconds = 0; //Thoi diem diem truoc cua cam bien nay
+  int marker_size = pen_width + 1; //Nua canh cham, theo do day but nen tu co gian theo DPI
+  bool draw_markers = data->series_point_count[series]<=CHART_MARKER_LIMIT; //It diem thi ve cham cho de nhin
+  int run_length = 0; //So diem trong doan dang gom
+  int index; //Chi so diem
   double value; //Gia tri cua diem
 
-  for (index = 0; index<data->count; index++){ //Duyet tung diem
+  if (series==0){ //Cam bien thu 1
+    marker_brush = CreateSolidBrush(color); //Cham dac
+  } else { //Cam bien khac
+    marker_brush = CreateSolidBrush(CHART_COLOR_BACKGROUND); //Cham rong, phan biet them voi kieu net
+  } //Het chon ruot cham
+  old_brush = SelectObject(device_context, marker_brush); //Chon co to
+  for (index = 0; index<data->count; index++){ //Duyet tung diem, chi lay diem cua cam bien nay
+    if (data->series_index[index]!=series){ //Diem cua cam bien khac
+      continue; //Bo qua
+    } //Het kiem tra cam bien
+    if ((run_length>0) && ((data->seconds[index] - previous_seconds)*1000LL>gap_seconds_limit)){ //Cach diem truoc qua 3 lan chu ky do
+      draw_run(device_context, run, run_length, line_pen, marker_pen, marker_size, draw_markers); //Ve doan truoc, khong noi qua khoang trong
+      run_length = 0; //Bat dau doan moi
+    } //Het kiem tra ngat duong
     if (temperature_series){ //Duong nhiet do
       value = data->points[index].temperature; //Lay nhiet do
     } else { //Duong do am
       value = data->points[index].humidity; //Lay do am
     } //Het chon gia tri
-    x = map_value((double)data->seconds[index], (double)time_low, (double)time_high, area->left, area->right); //Truc ngang theo thoi gian that
-    y = map_value(value, axis->minimum, axis_high, area->bottom, area->top); //Truc doc, gia tri lon o tren
-    if ((index==0) || ((data->seconds[index] - data->seconds[index - 1])*1000LL>CHART_GAP_PERIOD_MULTIPLIER*(long long)data->period_milliseconds)){ //Diem dau hoac cach diem truoc qua 3 lan chu ky do
-      MoveToEx(device_context, x, y, NULL); //Bat dau doan moi, khong noi qua khoang trong
-    } else { //Diem tiep theo
-      LineTo(device_context, x, y); //Noi voi diem truoc
-    } //Het kiem tra ngat duong
-    if (data->count<=CHART_MARKER_LIMIT){ //It diem, ve cham cho de nhin, xu ly duoc truong hop 1 diem
-      Rectangle(device_context, x - marker_size, y - marker_size, x + marker_size + 1, y + marker_size + 1); //Cham vuong
-      MoveToEx(device_context, x, y, NULL); //Rectangle khong doi vi tri but nhung dat lai cho chac
-    } //Het kiem tra ve cham
+    run[run_length].x = map_value((double)data->seconds[index], (double)time_low, (double)time_high, area->left, area->right); //Truc ngang theo thoi gian that
+    run[run_length].y = map_value(value, axis->minimum, axis_high, area->bottom, area->top); //Truc doc, gia tri lon o tren
+    run_length++; //Them 1 diem vao doan
+    previous_seconds = data->seconds[index]; //Nho cho diem sau
   } //Het vong lap diem
+  if (run_length>0){ //Con doan cuoi
+    draw_run(device_context, run, run_length, line_pen, marker_pen, marker_size, draw_markers); //Ve doan cuoi
+  } //Het kiem tra doan cuoi
   SelectObject(device_context, old_brush); //Tra co to cu
-  SelectObject(device_context, old_pen); //Tra but cu
-  DeleteObject(brush); //Xoa co to
-  DeleteObject(pen); //Xoa but
+  DeleteObject(marker_brush); //Xoa co to
+  DeleteObject(marker_pen); //Xoa but vien cham
+  DeleteObject(line_pen); //Xoa but duong
 } //Het ham draw_series
 
 static void draw_chart(HDC device_context, int width, int height, const chart_data_t *data){ //Ve toan bo do thi vao device context
@@ -258,6 +389,9 @@ static void draw_chart(HDC device_context, int width, int height, const chart_da
   double humidity_maximum; //Do am lon nhat
   char label[64]; //Chuoi nhan
   int line_height; //Chieu cao 1 dong chu
+  int legend_lines; //So dong chu thich
+  int series; //Chi so cam bien
+  bool has_value = false; //Da gap diem dau tien thuoc cam bien duoc ve
   int padding; //Khoang dem, theo chieu cao chu nen co gian theo DPI
   int pen_width; //Do day duong du lieu
   int time_divisions; //So khoang chia truc thoi gian
@@ -286,23 +420,25 @@ static void draw_chart(HDC device_context, int width, int height, const chart_da
   GetTextExtentPoint32(device_context, "00-00 00:00", 11, &time_label_size); //Nhan thoi gian rong nhat
   area.left = padding*2 + value_label_size.cx; //Chua cho nhan nhiet do ben trai
   area.right = width - padding*2 - value_label_size.cx; //Chua cho nhan do am ben phai
-  area.top = padding + line_height*2 + padding; //Chua cho tieu de va chu thich
-  area.bottom = height - padding - line_height - padding; //Chua cho nhan thoi gian
   draw_text(device_context, padding, padding, TA_LEFT | TA_TOP, CHART_COLOR_AXIS, data->title); //Tieu de goc tren trai
-  if ((area.right - area.left<line_height*4) || (area.bottom - area.top<line_height*2)){ //Control qua nho
+  if (area.right - area.left<line_height*4){ //Control qua hep
     return; //Khong du cho ve
-  } //Het kiem tra kich thuoc
-  draw_legend_line(device_context, area.left, padding + line_height + line_height/2, line_height, CHART_COLOR_TEMPERATURE, pen_width); //Mau chu thich nhiet do
-  snprintf(label, sizeof(label), "Temperature (%s)", chart_celsius_unit()); //Chu thich kem don vi do C
-  draw_text(device_context, area.left + line_height + padding/2, padding + line_height, TA_LEFT | TA_TOP, CHART_COLOR_TEMPERATURE, label); //Chu thich va don vi truc trai
-  draw_text(device_context, area.right - line_height - padding/2, padding + line_height, TA_RIGHT | TA_TOP, CHART_COLOR_HUMIDITY, "Humidity (%)"); //Chu thich va don vi truc phai
-  draw_legend_line(device_context, area.right - line_height, padding + line_height + line_height/2, line_height, CHART_COLOR_HUMIDITY, pen_width); //Mau chu thich do am
+  } //Het kiem tra chieu rong
+  legend_lines = draw_legend(device_context, data, area.left, area.right, padding + line_height, line_height, pen_width, false); //Lan 1 chi dem so dong chu thich
+  area.top = padding + line_height*(1 + legend_lines) + padding + line_height/2; //Chua cho tieu de, chu thich va nua nhan tren cung
+  area.bottom = height - padding - line_height - padding; //Chua cho nhan thoi gian
+  if (area.bottom - area.top<line_height*2){ //Control qua thap
+    return; //Khong du cho ve
+  } //Het kiem tra chieu cao
+  draw_legend(device_context, data, area.left, area.right, padding + line_height, line_height, pen_width, true); //Lan 2 ve chu thich
+  draw_text(device_context, area.left - padding/2, area.top - line_height/2 - line_height, TA_RIGHT | TA_TOP, CHART_COLOR_TEMPERATURE, chart_celsius_unit()); //Don vi truc trai
+  draw_text(device_context, area.right + padding/2, area.top - line_height/2 - line_height, TA_LEFT | TA_TOP, CHART_COLOR_HUMIDITY, "%"); //Don vi truc phai
   grid_pen = CreatePen(PS_DOT, 1, CHART_COLOR_GRID); //Luoi net cham
   axis_pen = CreatePen(PS_SOLID, 1, CHART_COLOR_AXIS); //Khung net lien
   old_pen = SelectObject(device_context, axis_pen); //Chon but khung
   old_brush = SelectObject(device_context, GetStockObject(NULL_BRUSH)); //Khung khong to ben trong
   Rectangle(device_context, area.left, area.top, area.right + 1, area.bottom + 1); //Ve khung vung du lieu
-  if (data->count==0){ //Chua co du lieu
+  if (data->series_count==0){ //Chua co du lieu
     draw_text(device_context, (area.left + area.right)/2, (area.top + area.bottom)/2 - line_height/2, TA_CENTER | TA_TOP, CHART_COLOR_AXIS, "No data"); //Bao khong co du lieu
     SelectObject(device_context, old_brush); //Tra co to cu
     SelectObject(device_context, old_pen); //Tra but cu
@@ -310,23 +446,27 @@ static void draw_chart(HDC device_context, int width, int height, const chart_da
     DeleteObject(axis_pen); //Xoa but khung
     return; //Xong
   } //Het truong hop 0 diem
-  temperature_minimum = data->points[0].temperature; //Khoi tao bang diem dau
-  temperature_maximum = temperature_minimum; //Khoi tao bang diem dau
-  humidity_minimum = data->points[0].humidity; //Khoi tao bang diem dau
-  humidity_maximum = humidity_minimum; //Khoi tao bang diem dau
-  for (index = 1; index<data->count; index++){ //Tim min max
-    if (data->points[index].temperature<temperature_minimum){ //Nho hon
+  temperature_minimum = 0.0; //Gan tam, diem dau tien se ghi de
+  temperature_maximum = 0.0; //Gan tam
+  humidity_minimum = 0.0; //Gan tam
+  humidity_maximum = 0.0; //Gan tam
+  for (index = 0; index<data->count; index++){ //Tim min max cua cac diem duoc ve
+    if (data->series_index[index]<0){ //Cam bien vuot gioi han, khong ve
+      continue; //Bo qua
+    } //Het kiem tra cam bien
+    if ((has_value==false) || (data->points[index].temperature<temperature_minimum)){ //Diem dau hoac nho hon
       temperature_minimum = data->points[index].temperature; //Cap nhat min
     } //Het kiem tra min nhiet do
-    if (data->points[index].temperature>temperature_maximum){ //Lon hon
+    if ((has_value==false) || (data->points[index].temperature>temperature_maximum)){ //Diem dau hoac lon hon
       temperature_maximum = data->points[index].temperature; //Cap nhat max
     } //Het kiem tra max nhiet do
-    if (data->points[index].humidity<humidity_minimum){ //Nho hon
+    if ((has_value==false) || (data->points[index].humidity<humidity_minimum)){ //Diem dau hoac nho hon
       humidity_minimum = data->points[index].humidity; //Cap nhat min
     } //Het kiem tra min do am
-    if (data->points[index].humidity>humidity_maximum){ //Lon hon
+    if ((has_value==false) || (data->points[index].humidity>humidity_maximum)){ //Diem dau hoac lon hon
       humidity_maximum = data->points[index].humidity; //Cap nhat max
     } //Het kiem tra max do am
+    has_value = true; //Da co diem dau
   } //Het vong lap min max
   temperature_axis = compute_axis(temperature_minimum, temperature_maximum, TEMPERATURE_MINIMUM_SPAN, false); //Truc nhiet do, cho phep am
   humidity_axis = compute_axis(humidity_minimum, humidity_maximum, HUMIDITY_MINIMUM_SPAN, true); //Truc do am, khong xuong duoi 0
@@ -366,8 +506,12 @@ static void draw_chart(HDC device_context, int width, int height, const chart_da
     format_time_label(time_low + (time_high - time_low)*index/time_divisions, time_high - time_low, label, sizeof(label)); //Nhan thoi gian tai vi tri nay
     draw_text(device_context, x, area.bottom + padding/2, TA_CENTER | TA_TOP, CHART_COLOR_AXIS, label); //Duoi truc ngang
   } //Het vong lap luoi doc
-  draw_series(device_context, data, &area, false, &humidity_axis, time_low, time_high, CHART_COLOR_HUMIDITY, pen_width); //Ve do am truoc de nhiet do nam tren
-  draw_series(device_context, data, &area, true, &temperature_axis, time_low, time_high, CHART_COLOR_TEMPERATURE, pen_width); //Ve nhiet do
+  for (series = 0; series<data->series_count; series++){ //Do am cua moi cam bien truoc de nhiet do nam tren
+    draw_series(device_context, data, &area, series, false, &humidity_axis, time_low, time_high, CHART_COLOR_HUMIDITY, pen_width); //Cung mau xanh, khac kieu net
+  } //Het vong lap do am
+  for (series = 0; series<data->series_count; series++){ //Nhiet do cua moi cam bien
+    draw_series(device_context, data, &area, series, true, &temperature_axis, time_low, time_high, CHART_COLOR_TEMPERATURE, pen_width); //Cung mau do, khac kieu net
+  } //Het vong lap nhiet do
   SelectObject(device_context, old_brush); //Tra co to cu
   SelectObject(device_context, old_pen); //Tra but cu
   DeleteObject(grid_pen); //Xoa but luoi
@@ -478,6 +622,25 @@ bool chart_register(HINSTANCE instance){ //Dang ky lop cua so do thi
   return RegisterClass(&window_class)!=0; //0 la loi
 } //Het ham chart_register
 
+static int find_series(chart_data_t *data, const char *sensor){ //Tim hoac them cam bien, tra ve chi so cam bien
+  int series; //Chi so cam bien
+
+  for (series = 0; series<data->series_count; series++){ //Tim ten da co
+    if (strcmp(data->series_names[series], sensor)==0){ //Trung ten
+      data->series_point_count[series]++; //Them 1 diem
+      return series; //Tra chi so
+    } //Het kiem tra ten
+  } //Het vong lap tim
+  if (data->series_count>=CHART_MAXIMUM_SERIES){ //Het cho
+    return -1; //Khong ve cam bien nay
+  } //Het kiem tra cho
+  series = data->series_count; //Cam bien moi o cuoi
+  snprintf(data->series_names[series], sizeof(data->series_names[series]), "%s", sensor); //Chep ten
+  data->series_point_count[series] = 1; //Diem dau tien
+  data->series_count++; //Them 1 cam bien
+  return series; //Tra chi so
+} //Het ham find_series
+
 void chart_set_points(HWND chart, const chart_point_t *points, int count){ //Thay du lieu do thi
   chart_data_t *data = (chart_data_t *)GetWindowLongPtr(chart, GWLP_USERDATA); //Du lieu rieng
   long long previous_seconds = 0; //Thoi diem diem truoc, dung khi timestamp sai
@@ -498,6 +661,10 @@ void chart_set_points(HWND chart, const chart_point_t *points, int count){ //Tha
     memcpy(data->points, points, sizeof(chart_point_t)*(size_t)count); //Chep du lieu
   } //Het kiem tra co diem
   data->count = count; //So diem moi
+  data->series_count = 0; //Tinh lai danh sach cam bien
+  for (index = 0; index<count; index++){ //Gan moi diem vao 1 cam bien theo thu tu xuat hien
+    data->series_index[index] = find_series(data, data->points[index].sensor); //-1 neu qua CHART_MAXIMUM_SERIES cam bien
+  } //Het vong lap gan cam bien
   for (index = 0; index<count; index++){ //Doi thoi diem sang giay
     data->seconds[index] = timestamp_to_seconds(data->points[index].timestamp, &valid); //Doi chuoi thoi gian
     if ((valid==false) || ((index>0) && (data->seconds[index]<previous_seconds))){ //Sai dinh dang hoac lui thoi gian

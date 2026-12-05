@@ -12,25 +12,48 @@
 #include "serial_port.h" //Cong COM
 #include "simulation.h" //Che do mo phong
 
-#define WINDOW_WIDTH 1200 //Chieu rong cua so ban dau, don vi 96 DPI
-#define WINDOW_HEIGHT 800 //Chieu cao cua so ban dau
-#define WINDOW_MINIMUM_WIDTH 1100 //Chieu rong nho nhat de cac control khong de len nhau
-#define WINDOW_MINIMUM_HEIGHT 680 //Chieu cao nho nhat
+#define WINDOW_WIDTH 1260 //Chieu rong cua so ban dau, don vi 96 DPI
+#define WINDOW_HEIGHT 820 //Chieu cao cua so ban dau
+#define WINDOW_MINIMUM_WIDTH 1160 //Chieu rong nho nhat de cac control khong de len nhau
+#define WINDOW_MINIMUM_HEIGHT 720 //Chieu cao nho nhat
 #define BASE_DPI 96 //Toa do trong code tinh theo 96 DPI roi nhan ti le
 #define MARGIN 8 //Le ngoai
-#define LEFT_COLUMN_WIDTH 360 //Chieu rong cot trai
-#define RIGHT_COLUMN_LEFT 380 //Vi tri bat dau cot phai
-#define LOG_GROUP_TOP 402 //Dinh khung log tho
-#define STATISTICS_TOP 74 //Dinh khung thong ke
+#define LEFT_COLUMN_WIDTH 400 //Chieu rong cot trai, du cho bang cam bien 5 cot
+#define RIGHT_COLUMN_LEFT 420 //Vi tri bat dau cot phai
+#define MEASUREMENT_GROUP_TOP 42 //Dinh khung Latest measurement
+#define MEASUREMENT_GROUP_HEIGHT 128 //Du cho dong tieu de va 4 dong cam bien
+#define SENSOR_ROW_COUNT 4 //So cam bien toi da trong khung Latest measurement
+#define SENSOR_COLUMN_COUNT 5 //Ten, nhiet do, do am, thoi diem, trang thai
+#define SENSOR_ROW_HEIGHT 18 //Chieu cao 1 dong cam bien
+#define SENSOR_HEADER_TOP (MEASUREMENT_GROUP_TOP + 20) //Dong tieu de cot
+#define SENSOR_FIRST_ROW_TOP (SENSOR_HEADER_TOP + 20) //Dong cam bien dau tien
+#define SENSOR_STALE_PERIODS 3 //Qua 3 chu ky do khong co du lieu thi hien "No data"
+#define SENSOR_STATE_CHECK_MILLISECONDS 1000 //Moi giay kiem tra cam bien con du lieu khong
+#define BOARD_GROUP_TOP (MEASUREMENT_GROUP_TOP + MEASUREMENT_GROUP_HEIGHT + 6) //Dinh khung Board configuration
+#define CONFIGURE_GROUP_TOP (BOARD_GROUP_TOP + 94) //Dinh khung Configure board
+#define LOG_GROUP_TOP (CONFIGURE_GROUP_TOP + 152) //Dinh khung log tho
+#define STATISTICS_TOP 74 //Dinh khung thong ke va khung so sanh
 #define STATISTICS_HEIGHT 78 //Chieu cao khung thong ke
 #define STATISTICS_ROW_HEIGHT 18 //Chieu cao 1 dong thong ke
+#define STATISTICS_GAP 8 //Khoang cach giua khung thong ke va khung so sanh
 #define CHART_TOP 158 //Dinh do thi
 #define CHART_HEIGHT_PERCENT 55 //Do thi chiem 55% phan con lai, bang lich su chiem phan duoi
+#define TABLE_SELECTOR_HEIGHT 24 //Hang nut chon bang Measurements hoac Rejected lines
+#define REJECTED_MAXIMUM_ROWS 100 //So dong bi loai moi nhat hien trong bang Rejected lines
+#define RECONNECT_INTERVAL_MILLISECONDS 2000 //Mat ket noi thi 2 s thu mo lai cong 1 lan
+#define DEFAULT_PERIOD_MILLISECONDS 2000 //Chu ky do mac dinh khi chua nhan CONFIG
+#define COMPARISON_FIRST_SENSOR "DHT22" //Cam bien 1 trong khung so sanh, chenh lech = cam bien 1 tru cam bien 2
+#define COMPARISON_SECOND_SENSOR "AHT20" //Cam bien 2 trong khung so sanh
+#define SENSOR_COLUMN_NAME 0 //Cot ten cam bien
+#define SENSOR_COLUMN_TEMPERATURE 1 //Cot nhiet do
+#define SENSOR_COLUMN_HUMIDITY 2 //Cot do am
+#define SENSOR_COLUMN_TIME 3 //Cot thoi diem nhan
+#define SENSOR_COLUMN_STATUS 4 //Cot trang thai
 #define LOG_MAXIMUM_LINES 500 //So dong log toi da
 #define LOG_REMOVE_LINES 100 //Dat toi da thi xoa 100 dong cu nhat 1 lan, do phai xoa moi dong
 #define LOG_TEXT_LIMIT (256*1024) //Gioi han ky tu khung log, mac dinh 30000 la qua it
 #define LOG_LINE_LENGTH (PROTOCOL_LINE_MAXIMUM_LENGTH + 400) //1 dong log gom thoi gian, chieu va noi dung
-#define LIVE_MAXIMUM_POINTS 100 //So diem do thi Live
+#define LIVE_MAXIMUM_POINTS 200 //So diem do thi Live, khoang 100 diem moi cam bien khi co 2 cam bien
 #define HISTORY_MAXIMUM_ROWS 1000 //So dong toi da bang lich su
 #define SENSOR_MAXIMUM_COUNT 64 //So ten cam bien toi da trong ComboBox
 #define STATUS_TEXT_LENGTH 512 //Do dai toi da chuoi trang thai
@@ -40,22 +63,39 @@
 #define INPUT_MAXIMUM_DIGITS 6 //Cho go 6 chu so de nguoi dung thay loi khi nhap qua lon
 #define STATUS_PART_CONNECTION 0 //O trang thai ket noi
 #define STATUS_PART_RECORDS 1 //O so ban ghi
-#define STATUS_PART_MESSAGE 2 //O thong bao, loi gan nhat
+#define STATUS_PART_BOARD 2 //O STATUS hoac ERROR gan nhat cua board
+#define STATUS_PART_MESSAGE 3 //O thong bao, loi gan nhat cua ung dung
+#define STATUS_PART_COUNT 4 //So o thanh trang thai
+#define COLOR_STALE_TEXT RGB(150, 150, 150) //Chu xam cho cam bien khong co du lieu
+#define COLOR_ERROR_TEXT RGB(200, 0, 0) //Chu do cho trang thai loi cua cam bien
 #define DIRECTION_RECEIVE "RX" //Chieu nhan
 #define DIRECTION_TRANSMIT "TX" //Chieu gui
 #define DIRECTION_INFORMATION "--" //Dong thong tin cua ung dung
 #define ALL_SENSORS_TEXT "All sensors" //Muc dau ComboBox cam bien
 #define RANGE_DEFAULT_INDEX 1 //Mac dinh Last 1 hour
+#define LIVE_SEED_RANGE "-10 minutes" //Mo ung dung chi nap diem 10 phut gan nhat vao do thi Live, du lieu cu xem o History
+#define GROUP_TITLE_LENGTH 160 //Do dai toi da tieu de khung so sanh
 
 typedef struct{ //1 lua chon khoang thoi gian
   const char *label; //Chu hien thi
   const char *modifier; //Bo dieu chinh datetime cua SQLite, NULL la tat ca
 } range_option_t; //Muc ComboBox khoang thoi gian
 
-typedef struct{ //1 diem trong bo dem Live
-  chart_point_t point; //Thoi diem va gia tri
-  char sensor[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien de loc
-} live_point_t; //Diem Live
+typedef enum{ //Trang thai cam bien theo ERROR, STATUS gan nhat
+  SENSOR_STATE_OK, //Co du lieu hoac vua bao CONNECTED
+  SENSOR_STATE_NOT_FOUND, //ERROR,<cam bien> NOT FOUND
+  SENSOR_STATE_READ_ERROR, //ERROR,<cam bien> READ FAILED hoac BUSY
+  SENSOR_STATE_CRC_ERROR //ERROR,<cam bien> CRC ERROR
+} sensor_state_t; //Trang thai 1 dong cam bien
+
+typedef struct{ //1 dong trong khung Latest measurement
+  bool used; //Dong dang gan cho 1 cam bien
+  char name[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien da kem tien to mo phong
+  sensor_state_t state; //Trang thai theo ERROR, STATUS gan nhat
+  DWORD reference_tick; //GetTickCount lan nhan DATA gan nhat, hoac luc tao dong
+  bool stale; //Qua 3 chu ky khong co DATA, chu hien mau xam
+  HWND cells[SENSOR_COLUMN_COUNT]; //Cac o chu cua dong
+} sensor_row_t; //Dong cam bien
 
 static const range_option_t RANGE_OPTIONS[] = { //Cac khoang thoi gian
   {"Last 10 minutes", "-10 minutes"}, //10 phut gan nhat
@@ -76,10 +116,8 @@ static HWND combo_port = NULL; //Chon cong COM
 static HWND button_refresh_ports = NULL; //Nut Refresh cong
 static HWND button_connect = NULL; //Nut Connect/Disconnect
 static HWND check_simulation = NULL; //Checkbox mo phong
-static HWND value_sensor = NULL; //Ten cam bien gan nhat
-static HWND value_temperature = NULL; //Nhiet do gan nhat
-static HWND value_humidity = NULL; //Do am gan nhat
-static HWND value_received_time = NULL; //Thoi diem nhan gan nhat
+static HWND check_auto_reconnect = NULL; //Checkbox tu ket noi lai
+static sensor_row_t sensor_rows[SENSOR_ROW_COUNT]; //Cac dong khung Latest measurement
 static HWND value_period = NULL; //PERIOD hien tai cua board
 static HWND value_advertising = NULL; //ADV hien tai cua board
 static HWND value_filter = NULL; //FILTER hien tai cua board
@@ -100,15 +138,28 @@ static HWND group_statistics = NULL; //Khung thong ke
 static HWND value_statistics_samples = NULL; //Dong so mau
 static HWND value_statistics_temperature = NULL; //Dong thong ke nhiet do
 static HWND value_statistics_humidity = NULL; //Dong thong ke do am
+static HWND group_comparison = NULL; //Khung so sanh 2 cam bien
+static HWND value_comparison_pairs = NULL; //Dong so cap ghep duoc
+static HWND value_comparison_temperature = NULL; //Dong chenh lech nhiet do
+static HWND value_comparison_humidity = NULL; //Dong chenh lech do am
 static HWND chart_window = NULL; //Control do thi
+static HWND radio_table_measurements = NULL; //Chon bang ban ghi do
+static HWND radio_table_rejected = NULL; //Chon bang dong bi loai
 static HWND list_history = NULL; //Bang lich su
+static HWND list_rejected = NULL; //Bang dong bi loai
 static HWND status_bar = NULL; //Thanh trang thai
 static int log_line_count = 0; //So dong dang co trong log
 static bool configuration_requested_by_user = false; //Nguoi dung bam Get config, cho CONFIG de bao len thanh trang thai
-static live_point_t live_points[LIVE_MAXIMUM_POINTS]; //Bo dem vong cac diem Live
+static unsigned long current_period_milliseconds = DEFAULT_PERIOD_MILLISECONDS; //Chu ky do theo CONFIG gan nhat
+static char connected_port_name[SERIAL_PORT_NAME_MAXIMUM_LENGTH] = ""; //Cong dang ket noi, dung de ket noi lai
+static bool reconnect_active = false; //Dang thu ket noi lai sau khi mat cong
+static char reconnect_port_name[SERIAL_PORT_NAME_MAXIMUM_LENGTH] = ""; //Cong dang thu ket noi lai
+static int reconnect_attempt = 0; //So lan da thu ket noi lai
+static chart_point_t live_points[LIVE_MAXIMUM_POINTS]; //Bo dem vong cac diem Live, moi diem co ten cam bien
 static int live_start = 0; //Vi tri diem cu nhat
 static int live_count = 0; //So diem dang co
 static database_measurement_t history_rows[HISTORY_MAXIMUM_ROWS]; //Ket qua truy van lich su gan nhat, moi nhat truoc
+static database_rejected_t rejected_rows[REJECTED_MAXIMUM_ROWS]; //Ket qua truy van dong bi loai
 static int history_row_count = 0; //So dong trong history_rows
 static chart_point_t chart_points[HISTORY_MAXIMUM_ROWS]; //Bo dem dung chung de dua du lieu vao do thi
 
@@ -263,7 +314,7 @@ static HWND create_combo(int x, int y, int width, int identifier){ //Tao ComboBo
   return create_control(0, "COMBOBOX", "", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, x, y, width, 240, identifier, font_normal); //Chieu cao gom ca danh sach tha xuong
 } //Het ham create_combo
 
-static bool add_list_column(int index, const char *title, int width, int format){ //Them 1 cot cho ListView
+static bool add_list_column(HWND list, int index, const char *title, int width, int format){ //Them 1 cot cho ListView
   LVCOLUMN column; //Mo ta cot
 
   memset(&column, 0, sizeof(column)); //Xoa cau truc
@@ -272,7 +323,7 @@ static bool add_list_column(int index, const char *title, int width, int format)
   column.cx = scale(width); //Chieu rong theo DPI
   column.pszText = (char *)title; //Win32 khai bao khong const nhung khong sua chuoi
   column.iSubItem = index; //Chi so cot
-  return ListView_InsertColumn(list_history, index, &column)!=-1; //-1 la loi
+  return ListView_InsertColumn(list, index, &column)!=-1; //-1 la loi
 } //Het ham add_list_column
 
 static bool create_fonts(void){ //Tao font giao dien theo font he thong
@@ -312,48 +363,57 @@ static void create_connection_controls(void){ //Hang tren cung: cong COM, Connec
   combo_port = create_combo(72, 9, 110, CONTROL_COMBO_PORT); //Danh sach cong
   button_refresh_ports = create_button("Refresh", 188, 8, 72, 26, CONTROL_BUTTON_REFRESH_PORTS); //Doc lai cong
   button_connect = create_button("Connect", 266, 8, 100, 26, CONTROL_BUTTON_CONNECT); //Ket noi
-  check_simulation = create_control(0, "BUTTON", "Simulation mode", BS_AUTOCHECKBOX | WS_TABSTOP, RIGHT_COLUMN_LEFT, 10, 140, 22, CONTROL_CHECK_SIMULATION, font_normal); //Checkbox mo phong
+  check_auto_reconnect = create_control(0, "BUTTON", "Auto reconnect", BS_AUTOCHECKBOX | WS_TABSTOP, 376, 10, 120, 22, CONTROL_CHECK_AUTO_RECONNECT, font_normal); //Checkbox tu ket noi lai
+  SendMessage(check_auto_reconnect, BM_SETCHECK, BST_CHECKED, 0); //Mac dinh bat
+  check_simulation = create_control(0, "BUTTON", "Simulation mode", BS_AUTOCHECKBOX | WS_TABSTOP, RIGHT_COLUMN_LEFT + 90, 10, 140, 22, CONTROL_CHECK_SIMULATION, font_normal); //Checkbox mo phong
 } //Het ham create_connection_controls
 
-static void create_measurement_controls(void){ //Khung Latest measurement va Board configuration
-  create_group("Latest measurement", MARGIN, 42, LEFT_COLUMN_WIDTH, 108); //Khung gia tri moi nhat
-  create_label("Sensor:", 20, 62, 100); //Nhan ten cam bien
-  value_sensor = create_value(124, 62, 236); //Gia tri ten cam bien
-  create_label("Temperature:", 20, 82, 100); //Nhan nhiet do
-  value_temperature = create_value(124, 82, 236); //Gia tri nhiet do
-  create_label("Humidity:", 20, 102, 100); //Nhan do am
-  value_humidity = create_value(124, 102, 236); //Gia tri do am
-  create_label("Received at:", 20, 122, 100); //Nhan thoi diem
-  value_received_time = create_value(124, 122, 236); //Gia tri thoi diem
-  create_group("Board configuration", MARGIN, 156, LEFT_COLUMN_WIDTH, 88); //Khung cau hinh hien tai
-  create_label("Period:", 20, 176, 100); //Nhan chu ky doc
-  value_period = create_value(124, 176, 236); //Gia tri chu ky doc
-  create_label("Advertising:", 20, 196, 100); //Nhan chu ky quang ba
-  value_advertising = create_value(124, 196, 236); //Gia tri chu ky quang ba
-  create_label("Filter window:", 20, 216, 100); //Nhan so mau loc
-  value_filter = create_value(124, 216, 236); //Gia tri so mau loc
+static void create_measurement_controls(void){ //Khung Latest measurement dang bang va khung Board configuration
+  static const char *const HEADERS[SENSOR_COLUMN_COUNT] = {"Sensor", "Temperature", "Humidity", "Received", "Status"}; //Tieu de cot
+  static const int COLUMN_LEFT[SENSOR_COLUMN_COUNT] = {20, 140, 210, 268, 332}; //Vi tri ngang tung cot
+  static const int COLUMN_WIDTH[SENSOR_COLUMN_COUNT] = {118, 68, 56, 62, 70}; //Chieu rong tung cot
+  int row; //Chi so dong
+  int column; //Chi so cot
+
+  create_group("Latest measurement", MARGIN, MEASUREMENT_GROUP_TOP, LEFT_COLUMN_WIDTH, MEASUREMENT_GROUP_HEIGHT); //Khung gia tri moi nhat, 1 dong moi cam bien
+  for (column = 0; column<SENSOR_COLUMN_COUNT; column++){ //Dong tieu de
+    create_label(HEADERS[column], COLUMN_LEFT[column], SENSOR_HEADER_TOP, COLUMN_WIDTH[column]); //Nhan cot
+  } //Het vong lap tieu de
+  for (row = 0; row<SENSOR_ROW_COUNT; row++){ //Tao san 4 dong trong, gan ten khi nhan du lieu
+    for (column = 0; column<SENSOR_COLUMN_COUNT; column++){ //Moi o trong dong
+      sensor_rows[row].cells[column] = create_value(COLUMN_LEFT[column], SENSOR_FIRST_ROW_TOP + row*SENSOR_ROW_HEIGHT, COLUMN_WIDTH[column]); //O chu dam
+      SetWindowText(sensor_rows[row].cells[column], ""); //Dong chua dung thi de trong
+    } //Het vong lap o
+  } //Het vong lap dong
+  create_group("Board configuration", MARGIN, BOARD_GROUP_TOP, LEFT_COLUMN_WIDTH, 88); //Khung cau hinh hien tai
+  create_label("Period:", 20, BOARD_GROUP_TOP + 20, 100); //Nhan chu ky doc
+  value_period = create_value(124, BOARD_GROUP_TOP + 20, 276); //Gia tri chu ky doc
+  create_label("Advertising:", 20, BOARD_GROUP_TOP + 40, 100); //Nhan chu ky quang ba
+  value_advertising = create_value(124, BOARD_GROUP_TOP + 40, 276); //Gia tri chu ky quang ba
+  create_label("Filter window:", 20, BOARD_GROUP_TOP + 60, 100); //Nhan so mau loc
+  value_filter = create_value(124, BOARD_GROUP_TOP + 60, 276); //Gia tri so mau loc
 } //Het ham create_measurement_controls
 
 static void create_configuration_controls(void){ //Khung Configure board
   char range_text[VALUE_TEXT_LENGTH]; //Chuoi ghi chu pham vi
 
-  create_group("Configure board", MARGIN, 250, LEFT_COLUMN_WIDTH, 146); //Khung cau hinh
-  create_label("Period (ms):", 20, 275, 108); //Nhan
-  edit_period = create_number_edit(130, 272, CONTROL_EDIT_PERIOD); //O nhap
-  button_set_period = create_button("Set", 206, 271, 48, 25, CONTROL_BUTTON_SET_PERIOD); //Nut gui
+  create_group("Configure board", MARGIN, CONFIGURE_GROUP_TOP, LEFT_COLUMN_WIDTH, 146); //Khung cau hinh
+  create_label("Period (ms):", 20, CONFIGURE_GROUP_TOP + 25, 108); //Nhan
+  edit_period = create_number_edit(130, CONFIGURE_GROUP_TOP + 22, CONTROL_EDIT_PERIOD); //O nhap
+  button_set_period = create_button("Set", 206, CONFIGURE_GROUP_TOP + 21, 48, 25, CONTROL_BUTTON_SET_PERIOD); //Nut gui
   snprintf(range_text, sizeof(range_text), "%u - %u", PROTOCOL_PERIOD_MINIMUM_MILLISECONDS, PROTOCOL_PERIOD_MAXIMUM_MILLISECONDS); //Lay pham vi tu protocol.h de khong lech
-  create_label(range_text, 262, 275, 100); //Ghi chu pham vi
-  create_label("Advertising (ms):", 20, 305, 108); //Nhan
-  edit_advertising = create_number_edit(130, 302, CONTROL_EDIT_ADVERTISING); //O nhap
-  button_set_advertising = create_button("Set", 206, 301, 48, 25, CONTROL_BUTTON_SET_ADVERTISING); //Nut gui
+  create_label(range_text, 262, CONFIGURE_GROUP_TOP + 25, 130); //Ghi chu pham vi
+  create_label("Advertising (ms):", 20, CONFIGURE_GROUP_TOP + 55, 108); //Nhan
+  edit_advertising = create_number_edit(130, CONFIGURE_GROUP_TOP + 52, CONTROL_EDIT_ADVERTISING); //O nhap
+  button_set_advertising = create_button("Set", 206, CONFIGURE_GROUP_TOP + 51, 48, 25, CONTROL_BUTTON_SET_ADVERTISING); //Nut gui
   snprintf(range_text, sizeof(range_text), "%u - %u", PROTOCOL_ADVERTISING_MINIMUM_MILLISECONDS, PROTOCOL_ADVERTISING_MAXIMUM_MILLISECONDS); //Pham vi quang ba
-  create_label(range_text, 262, 305, 100); //Ghi chu pham vi
-  create_label("Filter window:", 20, 335, 108); //Nhan
-  edit_filter = create_number_edit(130, 332, CONTROL_EDIT_FILTER); //O nhap
-  button_set_filter = create_button("Set", 206, 331, 48, 25, CONTROL_BUTTON_SET_FILTER); //Nut gui
+  create_label(range_text, 262, CONFIGURE_GROUP_TOP + 55, 130); //Ghi chu pham vi
+  create_label("Filter window:", 20, CONFIGURE_GROUP_TOP + 85, 108); //Nhan
+  edit_filter = create_number_edit(130, CONFIGURE_GROUP_TOP + 82, CONTROL_EDIT_FILTER); //O nhap
+  button_set_filter = create_button("Set", 206, CONFIGURE_GROUP_TOP + 81, 48, 25, CONTROL_BUTTON_SET_FILTER); //Nut gui
   snprintf(range_text, sizeof(range_text), "%u - %u (1 = off)", PROTOCOL_FILTER_MINIMUM, PROTOCOL_FILTER_MAXIMUM); //Pham vi so mau loc
-  create_label(range_text, 262, 335, 100); //Ghi chu pham vi
-  button_get_configuration = create_button("Get config", 20, 362, 110, 26, CONTROL_BUTTON_GET_CONFIGURATION); //Nut hoi cau hinh
+  create_label(range_text, 262, CONFIGURE_GROUP_TOP + 85, 130); //Ghi chu pham vi
+  button_get_configuration = create_button("Get config", 20, CONFIGURE_GROUP_TOP + 112, 110, 26, CONTROL_BUTTON_GET_CONFIGURATION); //Nut hoi cau hinh
   group_log = create_group("Raw log", MARGIN, LOG_GROUP_TOP, LEFT_COLUMN_WIDTH, 200); //Khung log, kich thuoc that dat trong WM_SIZE
   edit_log = create_control(WS_EX_CLIENTEDGE, "EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, MARGIN + 8, LOG_GROUP_TOP + 20, LEFT_COLUMN_WIDTH - 16, 170, CONTROL_EDIT_LOG, font_log); //Khong co ES_AUTOHSCROLL va WS_HSCROLL nen dong dai tu xuong dong, khong co thanh cuon ngang
   if (edit_log!=NULL){ //Tao thanh cong
@@ -372,29 +432,44 @@ static void create_history_controls(void){ //Cot phai: bo loc, thong ke, do thi,
   } //Het vong lap lua chon
   SendMessage(combo_range, CB_SETCURSEL, RANGE_DEFAULT_INDEX, 0); //Mac dinh 1 gio
   create_label("Sensor:", RIGHT_COLUMN_LEFT + 184, 46, 48); //Nhan cam bien
-  combo_sensor = create_combo(RIGHT_COLUMN_LEFT + 234, 42, 128, CONTROL_COMBO_SENSOR); //Chon cam bien, noi dung nap tu DB
-  create_button("Refresh", RIGHT_COLUMN_LEFT + 372, 41, 72, 26, CONTROL_BUTTON_REFRESH_HISTORY); //Truy van lai
-  create_button("Export CSV", RIGHT_COLUMN_LEFT + 450, 41, 90, 26, CONTROL_BUTTON_EXPORT); //Xuat CSV
-  radio_live = create_control(0, "BUTTON", "Live", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, RIGHT_COLUMN_LEFT + 556, 44, 54, 22, CONTROL_RADIO_LIVE, font_normal); //WS_GROUP bat dau nhom radio
-  radio_history = create_control(0, "BUTTON", "History", BS_AUTORADIOBUTTON, RIGHT_COLUMN_LEFT + 612, 44, 72, 22, CONTROL_RADIO_HISTORY, font_normal); //Cung nhom voi Live
+  combo_sensor = create_combo(RIGHT_COLUMN_LEFT + 234, 42, 150, CONTROL_COMBO_SENSOR); //Chon cam bien, noi dung nap tu DB, du rong cho "SIMULATION DHT22"
+  create_button("Refresh", RIGHT_COLUMN_LEFT + 392, 41, 72, 26, CONTROL_BUTTON_REFRESH_HISTORY); //Truy van lai
+  create_button("Export CSV", RIGHT_COLUMN_LEFT + 470, 41, 90, 26, CONTROL_BUTTON_EXPORT); //Xuat CSV
+  radio_live = create_control(0, "BUTTON", "Live", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, RIGHT_COLUMN_LEFT + 576, 44, 54, 22, CONTROL_RADIO_LIVE, font_normal); //WS_GROUP bat dau nhom radio
+  radio_history = create_control(0, "BUTTON", "History", BS_AUTORADIOBUTTON, RIGHT_COLUMN_LEFT + 632, 44, 72, 22, CONTROL_RADIO_HISTORY, font_normal); //Cung nhom voi Live
   SendMessage(radio_live, BM_SETCHECK, BST_CHECKED, 0); //Mac dinh Live
   group_statistics = create_group("Statistics (selected range and sensor)", RIGHT_COLUMN_LEFT, STATISTICS_TOP, 400, STATISTICS_HEIGHT); //Khung thong ke, chieu rong dat trong WM_SIZE
-  value_statistics_samples = create_value(RIGHT_COLUMN_LEFT + 12, STATISTICS_TOP + 18, 380); //Dong so mau
+  value_statistics_samples = create_value(RIGHT_COLUMN_LEFT + 12, STATISTICS_TOP + 18, 380); //Dong so mau, so dong bi loai, so ban ghi trung
   value_statistics_temperature = create_value(RIGHT_COLUMN_LEFT + 12, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT, 380); //Dong nhiet do
   value_statistics_humidity = create_value(RIGHT_COLUMN_LEFT + 12, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2, 380); //Dong do am
+  group_comparison = create_group("Sensor comparison (" COMPARISON_FIRST_SENSOR " - " COMPARISON_SECOND_SENSOR ")", RIGHT_COLUMN_LEFT + 410, STATISTICS_TOP, 400, STATISTICS_HEIGHT); //Khung so sanh canh khung thong ke
+  value_comparison_pairs = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18, 380); //Dong so cap
+  value_comparison_temperature = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT, 380); //Dong chenh lech nhiet do
+  value_comparison_humidity = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2, 380); //Dong chenh lech do am
   chart_window = create_control(0, CHART_CLASS_NAME, "", 0, RIGHT_COLUMN_LEFT, CHART_TOP, 400, 300, CONTROL_CHART, font_normal); //Control do thi tu ve
-  list_history = create_control(WS_EX_CLIENTEDGE, WC_LISTVIEW, "", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, RIGHT_COLUMN_LEFT, CHART_TOP + 306, 400, 200, CONTROL_LIST_HISTORY, font_normal); //Bang lich su
+  radio_table_measurements = create_control(0, "BUTTON", "Measurements", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, RIGHT_COLUMN_LEFT, CHART_TOP + 304, 110, 22, CONTROL_RADIO_TABLE_MEASUREMENTS, font_normal); //Nhom radio thu 2: bang ban ghi do
+  radio_table_rejected = create_control(0, "BUTTON", "Rejected lines (latest 100)", BS_AUTORADIOBUTTON, RIGHT_COLUMN_LEFT + 116, CHART_TOP + 304, 200, 22, CONTROL_RADIO_TABLE_REJECTED, font_normal); //Bang dong bi loai
+  SendMessage(radio_table_measurements, BM_SETCHECK, BST_CHECKED, 0); //Mac dinh bang ban ghi do
+  list_history = create_control(WS_EX_CLIENTEDGE, WC_LISTVIEW, "", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP | WS_GROUP, RIGHT_COLUMN_LEFT, CHART_TOP + 330, 400, 200, CONTROL_LIST_HISTORY, font_normal); //Bang lich su, WS_GROUP ket thuc nhom radio
   if (list_history!=NULL){ //Tao thanh cong
     ListView_SetExtendedListViewStyle(list_history, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER); //Chon ca dong, ke luoi, khong nhap nhay
     snprintf(temperature_title, sizeof(temperature_title), "Temperature (%s)", chart_celsius_unit()); //Tieu de cot kem don vi do C
-    if ((add_list_column(0, "Time", 160, LVCFMT_LEFT)==false) || (add_list_column(1, "Sensor", 120, LVCFMT_LEFT)==false) || (add_list_column(2, temperature_title, 120, LVCFMT_RIGHT)==false) || (add_list_column(3, "Humidity (%)", 110, LVCFMT_RIGHT)==false)){ //Them 4 cot
+    if ((add_list_column(list_history, 0, "Time", 160, LVCFMT_LEFT)==false) || (add_list_column(list_history, 1, "Sensor", 140, LVCFMT_LEFT)==false) || (add_list_column(list_history, 2, temperature_title, 120, LVCFMT_RIGHT)==false) || (add_list_column(list_history, 3, "Humidity (%)", 110, LVCFMT_RIGHT)==false)){ //Them 4 cot
+      control_creation_failed = true; //Bao loi
+    } //Het kiem tra them cot
+  } //Het kiem tra tao ListView
+  list_rejected = create_control(WS_EX_CLIENTEDGE, WC_LISTVIEW, "", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, RIGHT_COLUMN_LEFT, CHART_TOP + 330, 400, 200, CONTROL_LIST_REJECTED, font_normal); //Bang dong bi loai, an cho den khi chon
+  if (list_rejected!=NULL){ //Tao thanh cong
+    ShowWindow(list_rejected, SW_HIDE); //Mac dinh hien bang ban ghi do
+    ListView_SetExtendedListViewStyle(list_rejected, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER); //Chon ca dong, ke luoi, khong nhap nhay
+    if ((add_list_column(list_rejected, 0, "Time", 160, LVCFMT_LEFT)==false) || (add_list_column(list_rejected, 1, "Raw line", 280, LVCFMT_LEFT)==false) || (add_list_column(list_rejected, 2, "Reason", 300, LVCFMT_LEFT)==false)){ //Them 3 cot
       control_creation_failed = true; //Bao loi
     } //Het kiem tra them cot
   } //Het kiem tra tao ListView
 } //Het ham create_history_controls
 
 static bool create_controls(void){ //Tao toan bo control
-  int status_parts[3]; //Bien phai cua 3 o trang thai
+  int status_parts[STATUS_PART_COUNT]; //Bien phai cua cac o trang thai
 
   control_creation_failed = false; //Xoa co loi
   create_connection_controls(); //Hang ket noi
@@ -405,10 +480,11 @@ static bool create_controls(void){ //Tao toan bo control
   if (status_bar==NULL){ //Tao loi
     control_creation_failed = true; //Bao loi
   } else { //Tao thanh cong
-    status_parts[0] = scale(260); //O ket noi
-    status_parts[1] = scale(430); //O so ban ghi
-    status_parts[2] = -1; //O thong bao keo den het
-    SendMessage(status_bar, SB_SETPARTS, 3, (LPARAM)status_parts); //Chia 3 o ngay khi tao, WM_SIZE den sau WM_CREATE nen chu ghi luc khoi dong khong bi mat
+    status_parts[STATUS_PART_CONNECTION] = scale(280); //O ket noi
+    status_parts[STATUS_PART_RECORDS] = scale(400); //O so ban ghi
+    status_parts[STATUS_PART_BOARD] = scale(640); //O STATUS, ERROR cua board
+    status_parts[STATUS_PART_MESSAGE] = -1; //O thong bao keo den het
+    SendMessage(status_bar, SB_SETPARTS, STATUS_PART_COUNT, (LPARAM)status_parts); //Chia o ngay khi tao, WM_SIZE den sau WM_CREATE nen chu ghi luc khoi dong khong bi mat
   } //Het kiem tra status bar
   return control_creation_failed==false; //true neu tat ca tao duoc
 } //Het ham create_controls
@@ -422,22 +498,34 @@ static void layout_controls(int client_width, int client_height){ //Bo tri lai c
   int chart_top = scale(CHART_TOP); //Dinh do thi
   int chart_height; //Chieu cao do thi
   int list_top; //Dinh bang lich su
+  int statistics_width; //Chieu rong khung thong ke, bang khung so sanh
+  int comparison_left; //Bien trai khung so sanh
 
-  SendMessage(status_bar, WM_SIZE, 0, 0); //Status bar tu dat lai vi tri, 3 o da chia luc tao
+  SendMessage(status_bar, WM_SIZE, 0, 0); //Status bar tu dat lai vi tri, cac o da chia luc tao
   GetWindowRect(status_bar, &status_rectangle); //Lay chieu cao
   status_height = status_rectangle.bottom - status_rectangle.top; //Chieu cao thanh trang thai
   bottom = client_height - status_height - scale(MARGIN); //Day vung noi dung
   MoveWindow(group_log, scale(MARGIN), scale(LOG_GROUP_TOP), scale(LEFT_COLUMN_WIDTH), bottom - scale(LOG_GROUP_TOP), TRUE); //Khung log keo den day
   MoveWindow(edit_log, scale(MARGIN + 8), scale(LOG_GROUP_TOP + 20), scale(LEFT_COLUMN_WIDTH - 16), bottom - scale(LOG_GROUP_TOP + 28), TRUE); //O log nam trong khung
   right_width = client_width - right_left - scale(MARGIN); //Cot phai keo den bien phai
-  MoveWindow(group_statistics, right_left, scale(STATISTICS_TOP), right_width, scale(STATISTICS_HEIGHT), TRUE); //Khung thong ke
-  MoveWindow(value_statistics_samples, right_left + scale(12), scale(STATISTICS_TOP + 18), right_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong so mau
-  MoveWindow(value_statistics_temperature, right_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT), right_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong nhiet do
-  MoveWindow(value_statistics_humidity, right_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2), right_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong do am
+  statistics_width = (right_width - scale(STATISTICS_GAP))/2; //Chia doi cot phai
+  comparison_left = right_left + statistics_width + scale(STATISTICS_GAP); //Khung so sanh ben phai khung thong ke
+  MoveWindow(group_statistics, right_left, scale(STATISTICS_TOP), statistics_width, scale(STATISTICS_HEIGHT), TRUE); //Khung thong ke
+  MoveWindow(value_statistics_samples, right_left + scale(12), scale(STATISTICS_TOP + 18), statistics_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong so mau
+  MoveWindow(value_statistics_temperature, right_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT), statistics_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong nhiet do
+  MoveWindow(value_statistics_humidity, right_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2), statistics_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong do am
+  MoveWindow(group_comparison, comparison_left, scale(STATISTICS_TOP), right_left + right_width - comparison_left, scale(STATISTICS_HEIGHT), TRUE); //Khung so sanh keo den bien phai
+  MoveWindow(value_comparison_pairs, comparison_left + scale(12), scale(STATISTICS_TOP + 18), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong so cap
+  MoveWindow(value_comparison_temperature, comparison_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong chenh lech nhiet do
+  MoveWindow(value_comparison_humidity, comparison_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong chenh lech do am
   chart_height = (bottom - chart_top)*CHART_HEIGHT_PERCENT/100; //Do thi chiem phan tren
   MoveWindow(chart_window, right_left, chart_top, right_width, chart_height, TRUE); //Do thi
-  list_top = chart_top + chart_height + scale(6); //Bang nam duoi do thi
+  list_top = chart_top + chart_height + scale(4); //Hang chon bang nam ngay duoi do thi
+  MoveWindow(radio_table_measurements, right_left, list_top, scale(110), scale(22), TRUE); //Nut chon bang ban ghi do
+  MoveWindow(radio_table_rejected, right_left + scale(116), list_top, scale(200), scale(22), TRUE); //Nut chon bang dong bi loai
+  list_top += scale(TABLE_SELECTOR_HEIGHT); //Bang nam duoi hang chon
   MoveWindow(list_history, right_left, list_top, right_width, bottom - list_top, TRUE); //Bang lich su
+  MoveWindow(list_rejected, right_left, list_top, right_width, bottom - list_top, TRUE); //Bang dong bi loai cung vi tri
 } //Het ham layout_controls
 
 static bool get_combo_text(HWND combo, char *buffer, size_t size){ //Lay chu cua muc dang chon trong ComboBox
@@ -490,8 +578,8 @@ static bool is_live_mode(void){ //Do thi dang o che do Live
 } //Het ham is_live_mode
 
 static void refresh_sensor_list(void){ //Nap lai danh sach cam bien tu DB, giu lua chon cu
-  char names[SENSOR_MAXIMUM_COUNT][PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten doc tu DB
-  char previous[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten dang chon truoc khi nap lai
+  char names[SENSOR_MAXIMUM_COUNT][DATABASE_SENSOR_NAME_LENGTH]; //Ten doc tu DB
+  char previous[DATABASE_SENSOR_NAME_LENGTH]; //Ten dang chon truoc khi nap lai
   const char *previous_sensor = selected_sensor(previous, sizeof(previous)); //NULL neu dang chon tat ca
   LRESULT found; //Vi tri ten cu trong danh sach moi
   int count; //So ten
@@ -522,6 +610,174 @@ static void ensure_sensor_listed(const char *name){ //Them ten cam bien moi vao 
   } //Het kiem tra ton tai
 } //Het ham ensure_sensor_listed
 
+static const char *time_part(const char *timestamp){ //Phan 'HH:MM:SS' cua 'YYYY-MM-DD HH:MM:SS'
+  if (strlen(timestamp)>=19){ //Dung dinh dang
+    return timestamp + 11; //Bo phan ngay
+  } //Het kiem tra dinh dang
+  return timestamp; //Dang la thi tra nguyen van
+} //Het ham time_part
+
+static const char *sensor_state_text(const sensor_row_t *row){ //Chu cot Status cua 1 dong cam bien
+  switch (row->state){ //Loi gan nhat uu tien hon "No data"
+    case SENSOR_STATE_NOT_FOUND: //ERROR,<cam bien> NOT FOUND
+      return "Not found"; //Chua cam hoac rut cam bien
+    case SENSOR_STATE_READ_ERROR: //ERROR,<cam bien> READ FAILED hoac BUSY
+      return "Read error"; //Doc loi
+    case SENSOR_STATE_CRC_ERROR: //ERROR,<cam bien> CRC ERROR
+      return "CRC error"; //Sai CRC
+    default: //Khong co loi
+      break; //Xet tiep du lieu
+  } //Het switch trang thai
+  if (row->stale){ //Qua 3 chu ky khong co DATA
+    return "No data"; //Hien mau xam
+  } //Het kiem tra du lieu cu
+  return "OK"; //Dang nhan du lieu deu
+} //Het ham sensor_state_text
+
+static void update_sensor_row(sensor_row_t *row, bool force){ //Tinh lai "No data", ghi cot Status, ve lai mau chu khi co thay doi
+  char current[VALUE_TEXT_LENGTH]; //Chu dang hien o cot Status
+  const char *text; //Chu moi
+  bool stale = (GetTickCount() - row->reference_tick)>SENSOR_STALE_PERIODS*current_period_milliseconds; //Qua 3 chu ky do, phep tru DWORD van dung khi GetTickCount quay vong
+  int column; //Chi so cot
+
+  if ((force==false) && (stale==row->stale)){ //Khong co gi thay doi
+    return; //Khong ve lai de khong nhap nhay
+  } //Het kiem tra thay doi
+  row->stale = stale; //Luu trang thai moi
+  text = sensor_state_text(row); //Chu cot Status
+  GetWindowText(row->cells[SENSOR_COLUMN_STATUS], current, sizeof(current)); //Chu cu
+  if (strcmp(current, text)!=0){ //Khac chu cu
+    SetWindowText(row->cells[SENSOR_COLUMN_STATUS], text); //Cap nhat
+  } //Het kiem tra chu
+  for (column = 0; column<SENSOR_COLUMN_COUNT; column++){ //Ve lai ca dong de doi mau chu
+    InvalidateRect(row->cells[column], NULL, TRUE); //WM_CTLCOLORSTATIC chon mau moi
+  } //Het vong lap cot
+} //Het ham update_sensor_row
+
+static sensor_row_t *find_sensor_row(const char *name, bool create){ //Tim dong cua cam bien, create true thi them dong moi neu con cho
+  sensor_row_t *free_row = NULL; //Dong trong dau tien
+  int row; //Chi so dong
+  int column; //Chi so cot
+
+  for (row = 0; row<SENSOR_ROW_COUNT; row++){ //Duyet 4 dong
+    if ((sensor_rows[row].used) && (strcmp(sensor_rows[row].name, name)==0)){ //Dung cam bien
+      return &sensor_rows[row]; //Tra dong da co
+    } //Het kiem tra ten
+    if ((sensor_rows[row].used==false) && (free_row==NULL)){ //Dong trong dau tien
+      free_row = &sensor_rows[row]; //Nho lai
+    } //Het kiem tra dong trong
+  } //Het vong lap dong
+  if ((create==false) || (free_row==NULL)){ //Khong them hoac da du 4 cam bien
+    return NULL; //Cam bien thu 5 khong hien, van luu DB
+  } //Het kiem tra them
+  free_row->used = true; //Gan dong cho cam bien
+  snprintf(free_row->name, sizeof(free_row->name), "%s", name); //Chep ten
+  free_row->state = SENSOR_STATE_OK; //Chua co loi
+  free_row->reference_tick = GetTickCount(); //Cho 3 chu ky truoc khi bao "No data"
+  free_row->stale = false; //Chua cu
+  SetWindowText(free_row->cells[SENSOR_COLUMN_NAME], name); //Ten cam bien
+  for (column = SENSOR_COLUMN_NAME + 1; column<SENSOR_COLUMN_COUNT; column++){ //Cac o con lai
+    SetWindowText(free_row->cells[column], "-"); //Chua co gia tri
+  } //Het vong lap cot
+  return free_row; //Tra dong moi
+} //Het ham find_sensor_row
+
+static void clear_sensor_rows(void){ //Xoa khung Latest measurement, dung khi bat tat mo phong
+  int row; //Chi so dong
+  int column; //Chi so cot
+
+  for (row = 0; row<SENSOR_ROW_COUNT; row++){ //Moi dong
+    sensor_rows[row].used = false; //Tra dong
+    sensor_rows[row].stale = false; //Bo mau xam
+    sensor_rows[row].state = SENSOR_STATE_OK; //Bo mau do
+    for (column = 0; column<SENSOR_COLUMN_COUNT; column++){ //Moi o
+      SetWindowText(sensor_rows[row].cells[column], ""); //De trong
+    } //Het vong lap cot
+  } //Het vong lap dong
+} //Het ham clear_sensor_rows
+
+static void show_sensor_measurement(const char *sensor, double temperature, double humidity, const char *timestamp){ //Ghi so do moi vao dong cua cam bien
+  sensor_row_t *row = find_sensor_row(sensor, true); //Dong cua cam bien, tao neu chua co
+  char text[VALUE_TEXT_LENGTH]; //Chuoi hien thi
+
+  if (row==NULL){ //Da du 4 cam bien
+    return; //Khong hien
+  } //Het kiem tra dong
+  snprintf(text, sizeof(text), "%.1f %s", temperature, chart_celsius_unit()); //Nhiet do kem don vi
+  SetWindowText(row->cells[SENSOR_COLUMN_TEMPERATURE], text); //Cap nhat
+  snprintf(text, sizeof(text), "%.1f %%", humidity); //Do am kem don vi
+  SetWindowText(row->cells[SENSOR_COLUMN_HUMIDITY], text); //Cap nhat
+  SetWindowText(row->cells[SENSOR_COLUMN_TIME], time_part(timestamp)); //Chi hien 'HH:MM:SS' cho vua cot
+  row->state = SENSOR_STATE_OK; //Co du lieu nghia la cam bien dang tot
+  row->reference_tick = GetTickCount(); //Moc tinh 3 chu ky
+  update_sensor_row(row, true); //Cap nhat Status va mau
+} //Het ham show_sensor_measurement
+
+static void apply_sensor_event(const char *sensor, protocol_sensor_event_t event){ //Doi trang thai dong theo STATUS, ERROR cua cam bien
+  sensor_row_t *row = find_sensor_row(sensor, true); //Cam bien chua co du lieu van hien dong, vi du AHT20 NOT FOUND luc khoi dong
+
+  if (row==NULL){ //Da du 4 cam bien
+    return; //Khong hien
+  } //Het kiem tra dong
+  switch (event){ //Chon theo su kien
+    case PROTOCOL_SENSOR_EVENT_CONNECTED: //Cam bien vua khoi tao duoc
+      row->state = SENSOR_STATE_OK; //Het loi
+      row->reference_tick = GetTickCount(); //Cho 3 chu ky de DATA dau tien den
+      break; //Het CONNECTED
+    case PROTOCOL_SENSOR_EVENT_NOT_FOUND: //Khong thay cam bien
+      row->state = SENSOR_STATE_NOT_FOUND; //Hien "Not found"
+      break; //Het NOT FOUND
+    case PROTOCOL_SENSOR_EVENT_CRC_ERROR: //Sai CRC
+      row->state = SENSOR_STATE_CRC_ERROR; //Hien "CRC error"
+      break; //Het CRC ERROR
+    default: //READ FAILED, BUSY
+      row->state = SENSOR_STATE_READ_ERROR; //Hien "Read error"
+      break; //Het loi doc
+  } //Het switch su kien
+  update_sensor_row(row, true); //Cap nhat Status va mau
+} //Het ham apply_sensor_event
+
+static void refresh_sensor_states(void){ //Goi moi giay boi TIMER_SENSOR_STATE
+  int row; //Chi so dong
+
+  for (row = 0; row<SENSOR_ROW_COUNT; row++){ //Moi dong dang dung
+    if (sensor_rows[row].used){ //Co cam bien
+      update_sensor_row(&sensor_rows[row], false); //Chi ve lai khi vua qua 3 chu ky
+    } //Het kiem tra dong
+  } //Het vong lap dong
+} //Het ham refresh_sensor_states
+
+static bool sensor_cell_color(HWND control, COLORREF *color){ //Chon mau chu cho o cua bang cam bien, false neu dung mau mac dinh
+  int row; //Chi so dong
+  int column; //Chi so cot
+
+  for (row = 0; row<SENSOR_ROW_COUNT; row++){ //Tim o trong 4 dong
+    for (column = 0; column<SENSOR_COLUMN_COUNT; column++){ //Moi o
+      if ((sensor_rows[row].cells[column]!=control) || (sensor_rows[row].used==false)){ //Khong phai o nay hoac dong trong
+        continue; //Xet o tiep
+      } //Het kiem tra o
+      if ((column==SENSOR_COLUMN_STATUS) && (sensor_rows[row].state!=SENSOR_STATE_OK)){ //Cot Status dang bao loi
+        *color = COLOR_ERROR_TEXT; //Chu do
+        return true; //Dung mau rieng
+      } //Het kiem tra loi
+      if (sensor_rows[row].stale){ //Qua 3 chu ky khong co du lieu
+        *color = COLOR_STALE_TEXT; //Chu xam
+        return true; //Dung mau rieng
+      } //Het kiem tra du lieu cu
+      return false; //Mau mac dinh
+    } //Het vong lap cot
+  } //Het vong lap dong
+  return false; //Khong phai o cua bang cam bien
+} //Het ham sensor_cell_color
+
+static void build_sensor_name(bool from_simulation, const char *name, char *buffer, size_t size){ //Ten luu DB, mo phong thi them tien to "SIMULATION "
+  if (from_simulation){ //Dong do bo mo phong gui
+    snprintf(buffer, size, "%s%s", SIMULATION_SENSOR_PREFIX, name); //Vi du "SIMULATION DHT22"
+  } else { //Dong tu board that
+    snprintf(buffer, size, "%s", name); //Giu nguyen ten
+  } //Het kiem tra nguon
+} //Het ham build_sensor_name
+
 static void set_statistics_text(HWND control, const char *name, const char *unit, long long count, double minimum, double average, double maximum){ //Hien 1 dong thong ke
   char text[VALUE_TEXT_LENGTH]; //Chuoi hien thi
 
@@ -533,23 +789,91 @@ static void set_statistics_text(HWND control, const char *name, const char *unit
   SetWindowText(control, text); //Cap nhat
 } //Het ham set_statistics_text
 
-static void refresh_statistics(void){ //Tinh lai thong ke bang SQL cho khoang da chon
+static bool text_has_suffix(const char *text, const char *suffix, size_t *prefix_length){ //Kiem tra text ket thuc bang suffix, tra do dai phan truoc
+  size_t text_length = strlen(text); //Do dai text
+  size_t suffix_length = strlen(suffix); //Do dai suffix
+
+  if ((text_length<suffix_length) || (strcmp(text + text_length - suffix_length, suffix)!=0)){ //Ngan hon hoac khac duoi
+    return false; //Khong khop
+  } //Het kiem tra duoi
+  *prefix_length = text_length - suffix_length; //Phan truoc duoi, vi du "SIMULATION "
+  return true; //Khop
+} //Het ham text_has_suffix
+
+static void comparison_sensor_names(char *first, char *second, size_t size){ //Ten 2 cam bien can so sanh, cung tien to voi cam bien dang chon
+  char selected_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang chon
+  char prefix[DATABASE_SENSOR_NAME_LENGTH]; //Tien to chung
+  const char *selected = selected_sensor(selected_buffer, sizeof(selected_buffer)); //NULL la tat ca
+  size_t prefix_length = 0; //Do dai tien to
+
+  prefix[0] = '\0'; //Mac dinh khong tien to, du lieu board that
+  if ((selected!=NULL) && ((text_has_suffix(selected, COMPARISON_FIRST_SENSOR, &prefix_length)) || (text_has_suffix(selected, COMPARISON_SECOND_SENSOR, &prefix_length)))){ //Dang chon 1 trong 2 cam bien
+    snprintf(prefix, sizeof(prefix), "%.*s", (int)prefix_length, selected); //Lay tien to cua cam bien dang chon
+  } else if (simulation_is_running()){ //Dang mo phong
+    snprintf(prefix, sizeof(prefix), "%s", SIMULATION_SENSOR_PREFIX); //So sanh 2 cam bien gia
+  } //Het chon tien to
+  snprintf(first, size, "%s%s", prefix, COMPARISON_FIRST_SENSOR); //Vi du "DHT22" hoac "SIMULATION DHT22"
+  snprintf(second, size, "%s%s", prefix, COMPARISON_SECOND_SENSOR); //Vi du "AHT20" hoac "SIMULATION AHT20"
+} //Het ham comparison_sensor_names
+
+static void refresh_comparison(void){ //Tinh lai khung so sanh bang SQL JOIN cho khoang da chon
+  database_comparison_t comparison; //Ket qua
+  char first[DATABASE_SENSOR_NAME_LENGTH]; //Cam bien 1
+  char second[DATABASE_SENSOR_NAME_LENGTH]; //Cam bien 2
+  char title[GROUP_TITLE_LENGTH]; //Tieu de khung kem ten 2 cam bien
+  char current_title[GROUP_TITLE_LENGTH]; //Tieu de dang hien
+  char text[STATUS_TEXT_LENGTH]; //Chuoi hien thi
+
+  comparison_sensor_names(first, second, sizeof(first)); //Chon 2 cam bien
+  snprintf(title, sizeof(title), "Sensor comparison (%s - %s)", first, second); //Vi du "Sensor comparison (DHT22 - AHT20)"
+  GetWindowText(group_comparison, current_title, sizeof(current_title)); //Tieu de cu
+  if (strcmp(current_title, title)!=0){ //Doi cap cam bien
+    SetWindowText(group_comparison, title); //Chi doi khi khac de khung khong nhap nhay moi 2 s
+  } //Het kiem tra tieu de
+  if (database_query_comparison(selected_range_modifier(), first, second, &comparison)==false){ //Truy van loi
+    SetWindowText(value_comparison_pairs, "Pairs: -"); //Khong co so lieu
+    SetWindowText(value_comparison_temperature, ""); //Xoa dong
+    SetWindowText(value_comparison_humidity, ""); //Xoa dong
+    if (database_is_open()){ //DB mo ma van loi
+      set_status_error(database_last_error()); //Bao loi
+    } //Het kiem tra DB
+    return; //Xong
+  } //Het kiem tra truy van
+  if (comparison.pair_count==0){ //Khong co cap nao lech duoi 1 s
+    SetWindowText(value_comparison_pairs, "Pairs within 1 s: 0"); //Bao chua co cap
+    snprintf(text, sizeof(text), "Temperature (%s):   -", chart_celsius_unit()); //Dau gach
+    SetWindowText(value_comparison_temperature, text); //Cap nhat
+    SetWindowText(value_comparison_humidity, "Humidity (%):   -"); //Dau gach
+    return; //Xong
+  } //Het kiem tra so cap
+  snprintf(text, sizeof(text), "Pairs within 1 s: %lld    latest pair at %s", comparison.pair_count, time_part(comparison.latest_timestamp)); //So cap va thoi diem cap moi nhat
+  SetWindowText(value_comparison_pairs, text); //Cap nhat
+  snprintf(text, sizeof(text), "Temperature (%s):   latest %+.2f    average %+.2f", chart_celsius_unit(), comparison.latest_temperature_difference, comparison.average_temperature_difference); //Chenh lech nhiet do
+  SetWindowText(value_comparison_temperature, text); //Cap nhat
+  snprintf(text, sizeof(text), "Humidity (%%):   latest %+.2f    average %+.2f", comparison.latest_humidity_difference, comparison.average_humidity_difference); //Chenh lech do am
+  SetWindowText(value_comparison_humidity, text); //Cap nhat
+} //Het ham refresh_comparison
+
+static void refresh_statistics(void){ //Tinh lai thong ke va so sanh bang SQL cho khoang da chon
   database_statistics_t statistics; //Ket qua
-  char sensor_buffer[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien dang chon
+  char sensor_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang chon
   char text[VALUE_TEXT_LENGTH]; //Chuoi hien thi
   const char *sensor = selected_sensor(sensor_buffer, sizeof(sensor_buffer)); //NULL la tat ca
+  long long rejected_count = 0; //So dong bi loai trong khoang
 
-  if (database_query_statistics(selected_range_modifier(), sensor, &statistics)==false){ //Truy van loi
-    SetWindowText(value_statistics_samples, "Samples: -"); //Khong co so lieu
+  if ((database_query_statistics(selected_range_modifier(), sensor, &statistics)==false) || (database_count_rejected(selected_range_modifier(), &rejected_count)==false)){ //Truy van loi
+    snprintf(text, sizeof(text), "Samples: -    Duplicates ignored: %lld", database_duplicate_count()); //Khong co so lieu DB, bo dem trung van dung
+    SetWindowText(value_statistics_samples, text); //Cap nhat
     if (database_is_open()){ //DB mo ma van loi
       set_status_error(database_last_error()); //Bao loi
     } //Het kiem tra DB
   } else { //Thanh cong
-    snprintf(text, sizeof(text), "Samples: %lld", statistics.sample_count); //So mau
+    snprintf(text, sizeof(text), "Samples: %lld    Rejected: %lld    Duplicates ignored: %lld", statistics.sample_count, rejected_count, database_duplicate_count()); //So mau, so dong bi loai trong khoang, so ban ghi trung tu luc mo chuong trinh
     SetWindowText(value_statistics_samples, text); //Cap nhat
   } //Het kiem tra truy van
   set_statistics_text(value_statistics_temperature, "Temperature", chart_celsius_unit(), statistics.sample_count, statistics.temperature_minimum, statistics.temperature_average, statistics.temperature_maximum); //Dong nhiet do
   set_statistics_text(value_statistics_humidity, "Humidity", "%", statistics.sample_count, statistics.humidity_minimum, statistics.humidity_average, statistics.humidity_maximum); //Dong do am
+  refresh_comparison(); //Khung so sanh cung khoang
 } //Het ham refresh_statistics
 
 static void list_insert_row(int row, const char *timestamp, const char *sensor, double temperature, double humidity){ //Chen 1 dong vao bang lich su
@@ -571,18 +895,62 @@ static void list_insert_row(int row, const char *timestamp, const char *sensor, 
   ListView_SetItemText(list_history, row, 3, text); //Cot do am
 } //Het ham list_insert_row
 
+static bool is_rejected_table_selected(void){ //Bang duoi do thi dang hien dong bi loai
+  return SendMessage(radio_table_rejected, BM_GETCHECK, 0, 0)==BST_CHECKED; //Radio Rejected lines duoc chon
+} //Het ham is_rejected_table_selected
+
+static void refresh_rejected_list(void){ //Nap 100 dong bi loai moi nhat vao bang
+  LVITEM item; //Mo ta dong
+  int count = database_query_rejected(rejected_rows, REJECTED_MAXIMUM_ROWS); //Moi nhat truoc
+  int index; //Chi so dong
+  int row; //Vi tri that sau khi chen
+
+  if (count<0){ //Truy van loi
+    if (database_is_open()){ //DB mo ma van loi
+      set_status_error(database_last_error()); //Bao loi
+    } //Het kiem tra DB
+    count = 0; //Coi nhu khong co dong
+  } //Het kiem tra loi
+  SendMessage(list_rejected, WM_SETREDRAW, FALSE, 0); //Tam dung ve de chen nhanh
+  ListView_DeleteAllItems(list_rejected); //Xoa dong cu
+  for (index = 0; index<count; index++){ //Chen tung dong
+    memset(&item, 0, sizeof(item)); //Xoa cau truc
+    item.mask = LVIF_TEXT; //Chi co chu
+    item.iItem = index; //Chen cuoi bang
+    item.pszText = rejected_rows[index].timestamp; //Cot thoi gian
+    row = ListView_InsertItem(list_rejected, &item); //Chen
+    if (row>=0){ //Chen duoc
+      ListView_SetItemText(list_rejected, row, 1, rejected_rows[index].raw_line); //Cot dong goc
+      ListView_SetItemText(list_rejected, row, 2, rejected_rows[index].reason); //Cot ly do
+    } //Het kiem tra chen
+  } //Het vong lap chen
+  SendMessage(list_rejected, WM_SETREDRAW, TRUE, 0); //Ve lai binh thuong
+  InvalidateRect(list_rejected, NULL, TRUE); //Ve lai bang
+} //Het ham refresh_rejected_list
+
+static void show_selected_table(void){ //Hien bang Measurements hoac Rejected lines theo radio
+  if (is_rejected_table_selected()){ //Chon dong bi loai
+    refresh_rejected_list(); //Nap du lieu moi nhat
+    ShowWindow(list_history, SW_HIDE); //An bang ban ghi do
+    ShowWindow(list_rejected, SW_SHOW); //Hien bang dong bi loai
+  } else { //Chon ban ghi do
+    ShowWindow(list_rejected, SW_HIDE); //An bang dong bi loai
+    ShowWindow(list_history, SW_SHOW); //Hien bang ban ghi do
+  } //Het chon bang
+} //Het ham show_selected_table
+
 static void show_live_chart(void){ //Ve do thi Live tu bo dem, loc theo cam bien dang chon
-  char sensor_buffer[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien dang chon
+  char sensor_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang chon
   char title[CHART_TITLE_LENGTH]; //Tieu de do thi
   const char *sensor = selected_sensor(sensor_buffer, sizeof(sensor_buffer)); //NULL la tat ca
-  const live_point_t *live_point; //Diem dang xet
+  const chart_point_t *live_point; //Diem dang xet
   int count = 0; //So diem dua vao do thi
   int index; //Chi so trong bo dem
 
   for (index = 0; index<live_count; index++){ //Duyet tu cu den moi
     live_point = &live_points[(live_start + index)%LIVE_MAXIMUM_POINTS]; //Vi tri trong bo dem vong
-    if ((sensor==NULL) || (strcmp(live_point->sensor, sensor)==0)){ //Dung cam bien
-      chart_points[count] = live_point->point; //Chep diem
+    if ((sensor==NULL) || (strcmp(live_point->sensor, sensor)==0)){ //Chon 1 cam bien thi chi ve cam bien do
+      chart_points[count] = *live_point; //Chep diem kem ten cam bien
       count++; //Them 1 diem
     } //Het kiem tra cam bien
   } //Het vong lap bo dem
@@ -595,7 +963,7 @@ static void show_live_chart(void){ //Ve do thi Live tu bo dem, loc theo cam bien
 } //Het ham show_live_chart
 
 static void show_history_chart(void){ //Ve do thi History tu ket qua truy van gan nhat
-  char sensor_buffer[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien dang chon
+  char sensor_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang chon
   char title[CHART_TITLE_LENGTH]; //Tieu de do thi
   const char *sensor = selected_sensor(sensor_buffer, sizeof(sensor_buffer)); //NULL la tat ca
   const database_measurement_t *row; //Dong dang xet
@@ -604,6 +972,7 @@ static void show_history_chart(void){ //Ve do thi History tu ket qua truy van ga
   for (index = 0; index<history_row_count; index++){ //history_rows moi nhat truoc, do thi can cu nhat truoc
     row = &history_rows[history_row_count - 1 - index]; //Dao thu tu
     snprintf(chart_points[index].timestamp, sizeof(chart_points[index].timestamp), "%s", row->timestamp); //Chep thoi diem
+    snprintf(chart_points[index].sensor, sizeof(chart_points[index].sensor), "%s", row->sensor); //Chep ten cam bien, moi ten 1 cap duong
     chart_points[index].temperature = row->temperature; //Chep nhiet do
     chart_points[index].humidity = row->humidity; //Chep do am
   } //Het vong lap dao thu tu
@@ -627,8 +996,8 @@ static void show_chart(void){ //Ve do thi theo che do dang chon
   } //Het chon che do
 } //Het ham show_chart
 
-static void refresh_history(void){ //Truy van lai bang lich su, thong ke va do thi
-  char sensor_buffer[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien dang chon
+static void refresh_history(void){ //Truy van lai bang lich su, bang dong bi loai, thong ke va do thi
+  char sensor_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang chon
   const char *sensor = selected_sensor(sensor_buffer, sizeof(sensor_buffer)); //NULL la tat ca
   int index; //Chi so dong
 
@@ -646,12 +1015,15 @@ static void refresh_history(void){ //Truy van lai bang lich su, thong ke va do t
   } //Het vong lap chen
   SendMessage(list_history, WM_SETREDRAW, TRUE, 0); //Ve lai binh thuong
   InvalidateRect(list_history, NULL, TRUE); //Ve lai bang
+  if (is_rejected_table_selected()){ //Dang xem dong bi loai
+    refresh_rejected_list(); //Nap lai
+  } //Het kiem tra bang
   refresh_statistics(); //Thong ke cung khoang
   show_chart(); //Do thi theo che do
 } //Het ham refresh_history
 
 static void live_append(const char *timestamp, const char *sensor, double temperature, double humidity){ //Them 1 diem vao bo dem Live
-  live_point_t *live_point; //O se ghi
+  chart_point_t *live_point; //O se ghi
 
   if (live_count<LIVE_MAXIMUM_POINTS){ //Chua day
     live_point = &live_points[(live_start + live_count)%LIVE_MAXIMUM_POINTS]; //O trong tiep theo
@@ -660,10 +1032,10 @@ static void live_append(const char *timestamp, const char *sensor, double temper
     live_point = &live_points[live_start]; //Ghi de diem cu nhat
     live_start = (live_start + 1)%LIVE_MAXIMUM_POINTS; //Diem cu nhat dich sang
   } //Het kiem tra day
-  snprintf(live_point->point.timestamp, sizeof(live_point->point.timestamp), "%s", timestamp); //Chep thoi diem
+  snprintf(live_point->timestamp, sizeof(live_point->timestamp), "%s", timestamp); //Chep thoi diem
   snprintf(live_point->sensor, sizeof(live_point->sensor), "%s", sensor); //Chep ten cam bien
-  live_point->point.temperature = temperature; //Chep nhiet do
-  live_point->point.humidity = humidity; //Chep do am
+  live_point->temperature = temperature; //Chep nhiet do
+  live_point->humidity = humidity; //Chep do am
 } //Het ham live_append
 
 static void history_prepend(const char *timestamp, const char *sensor, double temperature, double humidity){ //Them ban ghi moi vao dau ket qua lich su da truy van, giu bang, do thi va thong ke khop nhau
@@ -680,8 +1052,8 @@ static void history_prepend(const char *timestamp, const char *sensor, double te
   history_row_count = moved_count + 1; //So dong moi
 } //Het ham history_prepend
 
-static void seed_live_points(void){ //Nap 100 diem moi nhat tu DB de do thi Live khong trong khi mo ung dung
-  int count = database_query_history(NULL, NULL, history_rows, LIVE_MAXIMUM_POINTS); //Moi nhat truoc
+static void seed_live_points(void){ //Nap cac diem moi nhat tu DB de do thi Live khong trong khi mo ung dung
+  int count = database_query_history(LIVE_SEED_RANGE, NULL, history_rows, LIVE_MAXIMUM_POINTS); //Moi nhat truoc, chi 10 phut gan nhat de truc thoi gian khong bi keo dai boi du lieu cu
   int index; //Chi so dong
 
   for (index = count - 1; index>=0; index--){ //Them tu cu den moi, count -1 thi khong chay
@@ -689,20 +1061,24 @@ static void seed_live_points(void){ //Nap 100 diem moi nhat tu DB de do thi Live
   } //Het vong lap nap
 } //Het ham seed_live_points
 
+static bool is_auto_reconnect_enabled(void){ //Checkbox Auto reconnect dang duoc tick
+  return SendMessage(check_auto_reconnect, BM_GETCHECK, 0, 0)==BST_CHECKED; //Mac dinh bat
+} //Het ham is_auto_reconnect_enabled
+
 static void update_connection_controls(void){ //Bat tat control theo trang thai ket noi
   bool connected = serial_port_is_open(); //Dang ket noi cong COM
   bool simulating = simulation_is_running(); //Dang mo phong
   BOOL can_send = (connected) || (simulating); //Co the gui lenh
 
-  if (connected){ //Dang ket noi
-    SetWindowText(button_connect, "Disconnect"); //Nut doi chu
+  if ((connected) || (reconnect_active)){ //Dang ket noi hoac dang thu ket noi lai
+    SetWindowText(button_connect, "Disconnect"); //Bam de ngat hoac dung thu lai
   } else { //Chua ket noi
     SetWindowText(button_connect, "Connect"); //Nut doi chu
   } //Het doi chu nut
   EnableWindow(button_connect, simulating==false); //Mo phong thi khong ket noi cong that
-  EnableWindow(combo_port, (connected==false) && (simulating==false)); //Khong doi cong khi dang dung
-  EnableWindow(button_refresh_ports, (connected==false) && (simulating==false)); //Khong doc lai cong khi dang dung
-  EnableWindow(check_simulation, connected==false); //Phai ngat cong that truoc khi mo phong
+  EnableWindow(combo_port, (connected==false) && (simulating==false)); //Luc thu ket noi lai van doi cong duoc, doi cong thi dung thu
+  EnableWindow(button_refresh_ports, (connected==false) && (simulating==false) && (reconnect_active==false)); //Khong doc lai cong khi dang dung
+  EnableWindow(check_simulation, (connected==false) && (reconnect_active==false)); //Phai ngat cong that truoc khi mo phong
   EnableWindow(button_set_period, can_send); //Nut Set chi dung khi co noi nhan
   EnableWindow(button_set_advertising, can_send); //Nut Set
   EnableWindow(button_set_filter, can_send); //Nut Set
@@ -789,40 +1165,59 @@ static void send_set_command(protocol_parameter_t parameter, HWND edit, const ch
   } //Het kiem tra gui
 } //Het ham send_set_command
 
-static void restart_simulation_timer(void){ //Dat lai timer mo phong theo chu ky hien tai
-  if (SetTimer(main_window, TIMER_SIMULATION, simulation_period_milliseconds(), NULL)==0){ //Cung ID thi thay timer cu
-    set_status_error("SetTimer failed"); //Bao loi
-  } //Het kiem tra SetTimer
-} //Het ham restart_simulation_timer
+static void record_rejected(const char *timestamp, const char *raw_line, const char *reason){ //Luu dong bi loai, ghi log, cap nhat bang Rejected lines
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
 
-static void handle_measurement(const protocol_measurement_t *measurement, const char *timestamp){ //Xu ly 1 dong DATA hop le
-  char text[VALUE_TEXT_LENGTH]; //Chuoi hien thi
-  char sensor_buffer[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien dang loc
-  const char *sensor_filter; //NULL la tat ca
-
-  SetWindowText(value_sensor, measurement->sensor_name); //Ten cam bien
-  snprintf(text, sizeof(text), "%.1f %s", measurement->temperature, chart_celsius_unit()); //Nhiet do kem don vi
-  SetWindowText(value_temperature, text); //Cap nhat
-  snprintf(text, sizeof(text), "%.1f %%", measurement->humidity); //Do am kem don vi
-  SetWindowText(value_humidity, text); //Cap nhat
-  SetWindowText(value_received_time, timestamp); //Thoi diem nhan
-  if (database_insert_measurement(timestamp, measurement->sensor_name, measurement->temperature, measurement->humidity)){ //Luu DB
-    update_status_records(); //Dem lai bang measurements, cap nhat thanh trang thai
-  } else if (database_is_open()){ //DB mo ma ghi loi
+  if ((database_is_open()) && (database_insert_rejected(timestamp, raw_line, reason)==false)){ //Ghi DB loi
     set_status_error(database_last_error()); //Bao loi, khong crash
   } //Het kiem tra ghi DB
-  ensure_sensor_listed(measurement->sensor_name); //Cam bien moi thi them vao bo loc
-  live_append(timestamp, measurement->sensor_name, measurement->temperature, measurement->humidity); //Them vao bo dem Live
+  snprintf(text, sizeof(text), "Rejected \"%.200s\": %.200s", raw_line, reason); //Dong goc va ly do, gioi han do dai de vua bo dem
+  log_append(DIRECTION_INFORMATION, text); //Ghi log
+  set_status_message(text); //Hien len thanh trang thai
+  if (is_rejected_table_selected()){ //Dang xem bang dong bi loai
+    refresh_rejected_list(); //Them dong moi
+  } //Het kiem tra bang
+  refresh_statistics(); //So dong bi loai thay doi
+} //Het ham record_rejected
+
+static void handle_measurement(const protocol_measurement_t *measurement, const char *sensor, const char *timestamp, const char *raw_line){ //Xu ly 1 dong DATA dung cu phap, sensor la ten da kem tien to mo phong
+  char reason[DATABASE_REASON_LENGTH]; //Ly do loai
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
+  char sensor_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang loc
+  const char *sensor_filter; //NULL la tat ca
+  database_insert_result_t result; //Ket qua ghi DB
+
+  if (database_validate_measurement(measurement->temperature, measurement->humidity, reason, sizeof(reason))==false){ //Nhiet do ngoai [-40, 85] hoac do am ngoai [0, 100]
+    record_rejected(timestamp, raw_line, reason); //Khong luu vao measurements, khong ve
+    return; //Xong
+  } //Het kiem tra pham vi
+  if (database_is_open()){ //DB dang mo
+    result = database_insert_measurement(timestamp, sensor, measurement->temperature, measurement->humidity); //INSERT OR IGNORE
+    if (result==DATABASE_INSERT_DUPLICATE){ //Trung (sensor, timestamp)
+      snprintf(text, sizeof(text), "Duplicate ignored: %s at %s", sensor, timestamp); //Thong bao
+      log_append(DIRECTION_INFORMATION, text); //Ghi log
+      refresh_statistics(); //Cap nhat "Duplicates ignored"
+      return; //Cung 1 lan do, khong ve them diem
+    } //Het kiem tra trung
+    if (result==DATABASE_INSERT_FAILED){ //Ghi loi
+      set_status_error(database_last_error()); //Bao loi, van hien so do
+    } else { //Da luu
+      update_status_records(); //Dem lai bang measurements, cap nhat thanh trang thai
+    } //Het kiem tra ghi DB
+  } //Het kiem tra DB
+  show_sensor_measurement(sensor, measurement->temperature, measurement->humidity, timestamp); //Dong cua cam bien trong khung Latest measurement
+  ensure_sensor_listed(sensor); //Cam bien moi thi them vao bo loc
+  live_append(timestamp, sensor, measurement->temperature, measurement->humidity); //Them vao bo dem Live
   sensor_filter = selected_sensor(sensor_buffer, sizeof(sensor_buffer)); //Cam bien dang loc
-  if ((sensor_filter==NULL) || (strcmp(sensor_filter, measurement->sensor_name)==0)){ //Dong moi thuoc bo loc
-    history_prepend(timestamp, measurement->sensor_name, measurement->temperature, measurement->humidity); //Ban ghi moi luon thuoc khoang "Last ..." hoac "All"
-    list_insert_row(0, timestamp, measurement->sensor_name, measurement->temperature, measurement->humidity); //Chen len dau bang
+  if ((sensor_filter==NULL) || (strcmp(sensor_filter, sensor)==0)){ //Dong moi thuoc bo loc
+    history_prepend(timestamp, sensor, measurement->temperature, measurement->humidity); //Ban ghi moi luon thuoc khoang "Last ..." hoac "All"
+    list_insert_row(0, timestamp, sensor, measurement->temperature, measurement->humidity); //Chen len dau bang
     if (ListView_GetItemCount(list_history)>HISTORY_MAXIMUM_ROWS){ //Qua 1000 dong
       ListView_DeleteItem(list_history, ListView_GetItemCount(list_history) - 1); //Xoa dong cu nhat o cuoi
     } //Het kiem tra gioi han
   } //Het kiem tra bo loc
   show_chart(); //Ve lai do thi theo che do dang chon, ca Live va History deu co diem moi
-  refresh_statistics(); //Thong ke co them mau moi
+  refresh_statistics(); //Thong ke va so sanh co them mau moi
 } //Het ham handle_measurement
 
 static void handle_configuration(const protocol_configuration_t *configuration){ //Xu ly dong CONFIG
@@ -830,7 +1225,11 @@ static void handle_configuration(const protocol_configuration_t *configuration){
 
   snprintf(text, sizeof(text), "%lu ms", (unsigned long)configuration->period_milliseconds); //Chu ky doc
   SetWindowText(value_period, text); //Cap nhat
-  chart_set_period(chart_window, (unsigned long)configuration->period_milliseconds); //Do thi ngat duong theo chu ky moi
+  current_period_milliseconds = (unsigned long)configuration->period_milliseconds; //Nguong "No data" la 3 lan chu ky nay
+  if (current_period_milliseconds==0){ //Gia tri sai
+    current_period_milliseconds = DEFAULT_PERIOD_MILLISECONDS; //Dung mac dinh
+  } //Het kiem tra chu ky
+  chart_set_period(chart_window, current_period_milliseconds); //Do thi ngat duong khi khoang trong qua 3 lan chu ky
   snprintf(text, sizeof(text), "%lu ms", (unsigned long)configuration->advertising_interval_milliseconds); //Chu ky quang ba
   SetWindowText(value_advertising, text); //Cap nhat
   if (configuration->filter_window<=1){ //1 mau la khong loc
@@ -857,9 +1256,35 @@ static void handle_configuration(const protocol_configuration_t *configuration){
   } //Het kiem tra yeu cau
 } //Het ham handle_configuration
 
-static void handle_received_line(const char *line){ //Xu ly 1 dong nhan tu board hoac bo mo phong
+static void handle_board_message(const protocol_line_t *parsed, const char *line, bool from_simulation){ //Xu ly dong STATUS va ERROR
+  char sensor_name[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien trong noi dung
+  char sensor[DATABASE_SENSOR_NAME_LENGTH]; //Ten da kem tien to mo phong
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
+  protocol_sensor_event_t event; //Su kien cam bien
+
+  save_event(DIRECTION_RECEIVE, line); //Luu su kien
+  if (protocol_parse_sensor_event(parsed, sensor_name, sizeof(sensor_name), &event)){ //Su kien cua 1 cam bien, vi du "AHT20 NOT FOUND"
+    build_sensor_name(from_simulation, sensor_name, sensor, sizeof(sensor)); //Cung ten voi dong DATA
+    apply_sensor_event(sensor, event); //Doi cot Status cua cam bien
+    snprintf(text, sizeof(text), "%s %s", sensor, protocol_sensor_event_text(event)); //Vi du "AHT20 connected", "AHT20 not found"
+    set_status_text(STATUS_PART_BOARD, text); //O trang thai board
+    return; //Xong, khong ghi de o thong bao cua nguoi dung
+  } //Het kiem tra su kien cam bien
+  if (parsed->type==PROTOCOL_LINE_STATUS){ //STATUS khac
+    snprintf(text, sizeof(text), "Status: %.300s", parsed->message); //Noi dung nguyen van
+    set_status_text(STATUS_PART_BOARD, text); //O trang thai board
+    return; //Xong
+  } //Het kiem tra STATUS
+  snprintf(text, sizeof(text), "Board error: %.300s", parsed->message); //Loi lenh, vi du PERIOD OUT OF RANGE
+  set_status_text(STATUS_PART_BOARD, text); //O trang thai board
+  set_status_message(text); //Tra loi cho lenh nguoi dung vua gui
+} //Het ham handle_board_message
+
+static void handle_received_line(const char *line, bool from_simulation){ //Xu ly 1 dong nhan tu board hoac bo mo phong
   protocol_line_t parsed; //Dong da phan tich
   char timestamp[DATABASE_TIMESTAMP_LENGTH]; //Thoi diem nhan
+  char sensor[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien luu DB
+  char reason[DATABASE_REASON_LENGTH]; //Ly do loai dong DATA sai cu phap
   char text[STATUS_TEXT_LENGTH]; //Chuoi thong bao
 
   log_append(DIRECTION_RECEIVE, line); //Moi dong deu hien trong log tho
@@ -869,8 +1294,13 @@ static void handle_received_line(const char *line){ //Xu ly 1 dong nhan tu board
   format_timestamp(timestamp, sizeof(timestamp)); //Thoi diem nhan
   switch (parsed.type){ //Chon theo loai dong
     case PROTOCOL_LINE_DATA: //Du lieu do
-      handle_measurement(&parsed.measurement, timestamp); //Hien thi, luu DB, ve do thi
+      build_sensor_name(from_simulation, parsed.measurement.sensor_name, sensor, sizeof(sensor)); //Mo phong thi luu "SIMULATION <ten>"
+      handle_measurement(&parsed.measurement, sensor, timestamp, line); //Kiem tra pham vi, luu DB, hien thi, ve do thi
       break; //Het DATA
+    case PROTOCOL_LINE_INVALID_DATA: //Dong DATA sai cu phap
+      snprintf(reason, sizeof(reason), "Malformed DATA line: %.80s", parsed.message); //Ly do tu bo phan tich
+      record_rejected(timestamp, line, reason); //Luu vao rejected_measurements
+      break; //Het DATA sai
     case PROTOCOL_LINE_CONFIGURATION: //Cau hinh
       save_event(DIRECTION_RECEIVE, line); //Luu su kien
       handle_configuration(&parsed.configuration); //Hien cau hinh
@@ -879,20 +1309,23 @@ static void handle_received_line(const char *line){ //Xu ly 1 dong nhan tu board
       save_event(DIRECTION_RECEIVE, line); //Luu su kien
       snprintf(text, sizeof(text), "Board accepted %s", parsed.message); //Thong bao
       set_status_message(text); //Hien len
-      if (simulation_is_running()){ //Mo phong co the vua doi chu ky
-        restart_simulation_timer(); //Dat lai timer
-      } //Het kiem tra mo phong
       send_command(PROTOCOL_GET_CONFIGURATION_TEXT); //Hoi lai cau hinh de khung Board configuration dung voi board
       break; //Het OK
     case PROTOCOL_LINE_ERROR: //Board bao loi
-      save_event(DIRECTION_RECEIVE, line); //Luu su kien
-      snprintf(text, sizeof(text), "Board error: %s", parsed.message); //Thong bao
-      set_status_message(text); //Hien len
-      break; //Het ERROR
+    case PROTOCOL_LINE_STATUS: //Board bao trang thai
+      handle_board_message(&parsed, line, from_simulation); //Cap nhat cam bien va thanh trang thai
+      break; //Het ERROR, STATUS
     default: //Khong xay ra vi protocol_parse_line da tra false
       break; //Khong lam gi
   } //Het switch loai dong
 } //Het ham handle_received_line
+
+static bool is_line_current(WPARAM source){ //Dong trong hang doi co thuoc nguon dang hoat dong khong
+  if (source==LINE_SOURCE_SIMULATION){ //Dong cua bo mo phong
+    return simulation_is_running(); //Da tat mo phong thi bo dong con sot
+  } //Het kiem tra mo phong
+  return (serial_port_is_open()) && (source==serial_port_session()); //Dong cua lan ket noi cu thi bo
+} //Het ham is_line_current
 
 static void disconnect_serial(const char *reason){ //Dong cong va cap nhat giao dien
   serial_port_close(); //Dung thread doc, dong cong
@@ -901,13 +1334,70 @@ static void disconnect_serial(const char *reason){ //Dong cong va cap nhat giao 
   update_connection_controls(); //Doi nut
 } //Het ham disconnect_serial
 
+static void stop_reconnect(const char *reason){ //Dung thu ket noi lai
+  KillTimer(main_window, TIMER_RECONNECT); //Dung timer 2 s
+  reconnect_active = false; //Het thu lai
+  if (reason!=NULL){ //Nguoi dung dung
+    set_status_text(STATUS_PART_CONNECTION, "Disconnected"); //Trang thai
+    set_status_message(reason); //Thong bao
+    log_append(DIRECTION_INFORMATION, reason); //Ghi log
+  } //Het kiem tra ly do
+  update_connection_controls(); //Doi nut
+} //Het ham stop_reconnect
+
+static void start_reconnect(const char *port_name){ //Bat dau thu mo lai cung cong moi 2 s
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
+
+  snprintf(reconnect_port_name, sizeof(reconnect_port_name), "%s", port_name); //Nho cong can mo lai
+  reconnect_attempt = 0; //Chua thu lan nao
+  if (SetTimer(main_window, TIMER_RECONNECT, RECONNECT_INTERVAL_MILLISECONDS, NULL)==0){ //Tao timer loi
+    set_status_error("SetTimer failed, cannot reconnect automatically"); //Bao loi
+    return; //Khong thu lai
+  } //Het kiem tra SetTimer
+  reconnect_active = true; //Dang thu lai
+  snprintf(text, sizeof(text), "Auto reconnect: retrying %s every %d s", reconnect_port_name, RECONNECT_INTERVAL_MILLISECONDS/1000); //Thong bao
+  set_status_text(STATUS_PART_CONNECTION, "Reconnecting..."); //Trang thai
+  log_append(DIRECTION_INFORMATION, text); //Ghi log
+  update_connection_controls(); //Nut thanh Disconnect de dung thu lai
+} //Het ham start_reconnect
+
+static void reconnect_tick(void){ //TIMER_RECONNECT het han, thu mo lai cong
+  char error_text[STATUS_TEXT_LENGTH]; //Loi mo cong
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
+
+  if (reconnect_active==false){ //Timer con sot sau khi dung
+    KillTimer(main_window, TIMER_RECONNECT); //Dung han
+    return; //Khong thu
+  } //Het kiem tra trang thai
+  reconnect_attempt++; //Them 1 lan thu
+  snprintf(text, sizeof(text), "Reconnecting... (attempt %d)", reconnect_attempt); //Trang thai
+  set_status_text(STATUS_PART_CONNECTION, text); //Hien len thanh trang thai
+  if (serial_port_open(reconnect_port_name, main_window, error_text, sizeof(error_text))==false){ //Cong chua co lai, vi du chua cam USB
+    snprintf(text, sizeof(text), "Reconnecting to %s... (attempt %d): %.300s", reconnect_port_name, reconnect_attempt, error_text); //Kem ly do
+    log_append(DIRECTION_INFORMATION, text); //Ghi log
+    return; //2 s sau thu tiep
+  } //Het kiem tra mo cong
+  stop_reconnect(NULL); //Mo duoc, dung timer
+  snprintf(connected_port_name, sizeof(connected_port_name), "%s", reconnect_port_name); //Cong dang ket noi
+  snprintf(text, sizeof(text), "Connected to %s (115200 8N1)", connected_port_name); //Trang thai
+  set_status_text(STATUS_PART_CONNECTION, text); //Hien len
+  snprintf(text, sizeof(text), "Reconnected to %s after %d attempt(s)", connected_port_name, reconnect_attempt); //Thong bao
+  set_status_message(text); //Hien len
+  log_append(DIRECTION_INFORMATION, text); //Ghi log
+  send_command(PROTOCOL_GET_CONFIGURATION_TEXT); //Hoi lai cau hinh ngay sau khi ket noi lai
+} //Het ham reconnect_tick
+
 static void connect_or_disconnect(void){ //Xu ly nut Connect/Disconnect
   char port_name[SERIAL_PORT_NAME_MAXIMUM_LENGTH]; //Cong dang chon
   char error_text[STATUS_TEXT_LENGTH]; //Chuoi loi
   char text[STATUS_TEXT_LENGTH]; //Chuoi thong bao
 
+  if (reconnect_active){ //Dang thu ket noi lai
+    stop_reconnect("Reconnect cancelled by user"); //Nguoi dung bam Disconnect
+    return; //Xong
+  } //Het truong hop dang thu lai
   if (serial_port_is_open()){ //Dang ket noi
-    disconnect_serial("Disconnected by user"); //Ngat
+    disconnect_serial("Disconnected by user"); //Ngat, khong tu ket noi lai
     set_status_message("Disconnected"); //Thong bao
     return; //Xong
   } //Het truong hop ngat
@@ -920,6 +1410,7 @@ static void connect_or_disconnect(void){ //Xu ly nut Connect/Disconnect
     log_append(DIRECTION_INFORMATION, error_text); //Ghi log
     return; //That bai
   } //Het kiem tra mo cong
+  snprintf(connected_port_name, sizeof(connected_port_name), "%s", port_name); //Nho cong de ket noi lai khi mat
   snprintf(text, sizeof(text), "Connected to %s (115200 8N1)", port_name); //Thong bao
   set_status_text(STATUS_PART_CONNECTION, text); //Trang thai
   set_status_message(text); //Thong bao
@@ -928,7 +1419,7 @@ static void connect_or_disconnect(void){ //Xu ly nut Connect/Disconnect
   send_command(PROTOCOL_GET_CONFIGURATION_TEXT); //Hoi cau hinh ngay sau khi ket noi
 } //Het ham connect_or_disconnect
 
-static void handle_serial_disconnected(WPARAM session, DWORD error_code){ //Thread doc bao cong loi, vi du rut cap
+static void handle_serial_disconnected(WPARAM session, DWORD error_code){ //Thread doc bao cong loi, vi du rut cap, khong do nguoi dung
   char error_text[STATUS_TEXT_LENGTH]; //Noi dung loi
   char text[STATUS_TEXT_LENGTH]; //Thong bao
 
@@ -938,6 +1429,11 @@ static void handle_serial_disconnected(WPARAM session, DWORD error_code){ //Thre
   serial_port_format_error(error_code, error_text, sizeof(error_text)); //Doi ma loi sang chuoi
   snprintf(text, sizeof(text), "Connection lost: %.400s", error_text); //Thong bao, gioi han do dai noi dung loi
   disconnect_serial(text); //Dong cong, cap nhat giao dien
+  if (is_auto_reconnect_enabled()){ //Nguoi dung de bat Auto reconnect
+    start_reconnect(connected_port_name); //Thu lai cung cong moi 2 s
+    set_status_error(text); //Bao loi mat ket noi
+    return; //Khong doc lai danh sach cong de giu ten cong tren ComboBox
+  } //Het kiem tra tu ket noi lai
   set_status_error(text); //Bao loi
   refresh_port_list(); //Cong vua rut co the da bien mat
   set_status_error(text); //refresh_port_list ghi de thong bao nen ghi lai loi
@@ -945,31 +1441,33 @@ static void handle_serial_disconnected(WPARAM session, DWORD error_code){ //Thre
 
 static void set_simulation_mode(bool enabled){ //Bat tat che do mo phong
   if (enabled){ //Bat
-    simulation_start(main_window); //Bo mo phong gui dong khoi dong va CONFIG
-    if (SetTimer(main_window, TIMER_SIMULATION, simulation_period_milliseconds(), NULL)==0){ //Tao timer loi
-      simulation_stop(); //Tat lai
+    clear_sensor_rows(); //Khung Latest measurement chi hien cam bien gia
+    set_status_text(STATUS_PART_BOARD, ""); //Xoa trang thai board that
+    if (simulation_start(main_window)==false){ //Tao timer loi
       SendMessage(check_simulation, BM_SETCHECK, BST_UNCHECKED, 0); //Bo dau tick
       set_status_error("SetTimer failed, simulation not started"); //Bao loi
     } else { //Thanh cong
       set_status_text(STATUS_PART_CONNECTION, "Simulation mode"); //Trang thai
-      set_status_message("Simulation started, sensor name SIMULATION"); //Thong bao
+      set_status_message("Simulation started, sensors stored as " SIMULATION_SENSOR_PREFIX "DHT22 and " SIMULATION_SENSOR_PREFIX "AHT20"); //Thong bao
       log_append(DIRECTION_INFORMATION, "Simulation mode started"); //Ghi log
-    } //Het kiem tra SetTimer
+    } //Het kiem tra bat mo phong
   } else { //Tat
-    KillTimer(main_window, TIMER_SIMULATION); //Dung timer
-    simulation_stop(); //Dung tao du lieu
+    simulation_stop(); //Dung tao du lieu va huy timer
+    clear_sensor_rows(); //Bo cac dong cam bien gia
+    set_status_text(STATUS_PART_BOARD, ""); //Xoa trang thai board gia
     set_status_text(STATUS_PART_CONNECTION, "Disconnected"); //Trang thai
     set_status_message("Simulation stopped"); //Thong bao
     log_append(DIRECTION_INFORMATION, "Simulation mode stopped"); //Ghi log
   } //Het chon bat tat
   update_connection_controls(); //Bat tat nut theo trang thai moi
+  refresh_statistics(); //Khung so sanh doi sang cap cam bien gia hoac that
 } //Het ham set_simulation_mode
 
 static void export_csv(void){ //Xuat khoang dang chon ra file CSV
   OPENFILENAME dialog; //Thong so hop thoai luu file
   SYSTEMTIME now; //Thoi gian dat ten file mac dinh
   char file_path[MAX_PATH]; //Duong dan file
-  char sensor_buffer[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien dang chon
+  char sensor_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang chon
   char text[STATUS_TEXT_LENGTH + MAX_PATH]; //Thong bao
   const char *sensor = selected_sensor(sensor_buffer, sizeof(sensor_buffer)); //NULL la tat ca
   long long exported_count = 0; //So dong da xuat
@@ -1011,12 +1509,15 @@ static void open_database(void){ //Mo measurements.db canh file .exe
     log_append(DIRECTION_INFORMATION, database_last_error()); //Ghi log
     return; //That bai
   } //Het kiem tra mo DB
-  snprintf(text, sizeof(text), "Database: %s", DATABASE_FILE_NAME); //Chi hien ten file, duong dan day du qua dai cho khung log
+  snprintf(text, sizeof(text), "Database: %s (schema version %d)", DATABASE_FILE_NAME, DATABASE_SCHEMA_VERSION); //Chi hien ten file, duong dan day du qua dai cho khung log
   log_append(DIRECTION_INFORMATION, text); //Ghi log
+  if (database_upgrade_message()[0]!='\0'){ //Vua nang cap DB cu
+    log_append(DIRECTION_INFORMATION, database_upgrade_message()); //Ghi lai da them cot, xoa bao nhieu ban ghi trung
+  } //Het kiem tra nang cap
 } //Het ham open_database
 
 static void erase_background(HDC device_context){ //To nen cua so chinh, bo qua vung control lon tu ve de khong nhap nhay khi doi kich thuoc
-  HWND large_controls[3]; //Control tu ve toan bo vung cua minh
+  HWND large_controls[4]; //Control tu ve toan bo vung cua minh
   RECT client; //Vung client cua so chinh
   RECT child; //Vung 1 control con
   int index; //Chi so control
@@ -1024,8 +1525,9 @@ static void erase_background(HDC device_context){ //To nen cua so chinh, bo qua 
   large_controls[0] = chart_window; //Do thi
   large_controls[1] = list_history; //Bang lich su
   large_controls[2] = edit_log; //Khung log
-  for (index = 0; index<3; index++){ //Loai tung control khoi vung to
-    if (large_controls[index]!=NULL){ //Control da tao
+  large_controls[3] = list_rejected; //Bang dong bi loai
+  for (index = 0; index<4; index++){ //Loai tung control khoi vung to
+    if ((large_controls[index]!=NULL) && (IsWindowVisible(large_controls[index]))){ //Control da tao va dang hien, control an thi phai to nen cho vung do
       GetWindowRect(large_controls[index], &child); //Toa do man hinh
       MapWindowPoints(NULL, main_window, (POINT *)&child, 2); //Doi sang toa do client cua so chinh
       ExcludeClipRect(device_context, child.left, child.top, child.right, child.bottom); //Khong to len control nay
@@ -1061,11 +1563,15 @@ static bool handle_create(HWND window){ //Xu ly WM_CREATE
   seed_live_points(); //Nap diem Live tu DB
   refresh_history(); //Nap bang, thong ke, do thi
   update_connection_controls(); //Bat tat nut
+  if (SetTimer(window, TIMER_SENSOR_STATE, SENSOR_STATE_CHECK_MILLISECONDS, NULL)==0){ //Timer kiem tra "No data"
+    set_status_error("SetTimer failed, sensor timeout check disabled"); //Bao loi, ung dung van chay
+  } //Het kiem tra SetTimer
   return true; //Thanh cong
 } //Het ham handle_create
 
 static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMAND tu cac control
   HWND focused; //Control dang co con tro, dung cho phim Enter
+  char port_name[SERIAL_PORT_NAME_MAXIMUM_LENGTH]; //Cong vua chon trong ComboBox
 
   switch (identifier){ //Chon theo control
     case IDOK: //Phim Enter, IsDialogMessage gui IDOK
@@ -1078,6 +1584,19 @@ static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMA
         send_set_command(PROTOCOL_PARAMETER_FILTER, edit_filter, "Filter window"); //Gui SET FILTER
       } //Het kiem tra o dang go
       break; //Het phim Enter
+    case CONTROL_COMBO_PORT: //ComboBox cong COM
+      if ((notification==CBN_SELCHANGE) && (reconnect_active)){ //Nguoi dung doi cong luc dang thu ket noi lai
+        get_combo_text(combo_port, port_name, sizeof(port_name)); //Cong vua chon
+        if (strcmp(port_name, reconnect_port_name)!=0){ //Khac cong dang thu
+          stop_reconnect("Reconnect cancelled: COM port changed"); //Dung thu lai
+        } //Het kiem tra doi cong
+      } //Het kiem tra doi lua chon
+      break; //Het ComboBox cong
+    case CONTROL_CHECK_AUTO_RECONNECT: //Checkbox Auto reconnect
+      if ((notification==BN_CLICKED) && (is_auto_reconnect_enabled()==false) && (reconnect_active)){ //Tat luc dang thu lai
+        stop_reconnect("Reconnect stopped: Auto reconnect turned off"); //Dung thu lai
+      } //Het kiem tra bam
+      break; //Het checkbox Auto reconnect
     case CONTROL_BUTTON_REFRESH_PORTS: //Nut Refresh cong
       refresh_port_list(); //Doc lai registry
       break; //Het nut Refresh cong
@@ -1117,6 +1636,12 @@ static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMA
     case CONTROL_BUTTON_EXPORT: //Nut Export CSV
       export_csv(); //Xuat file
       break; //Het nut Export
+    case CONTROL_RADIO_TABLE_MEASUREMENTS: //Nut chon bang ban ghi do
+    case CONTROL_RADIO_TABLE_REJECTED: //Nut chon bang dong bi loai
+      if (notification==BN_CLICKED){ //Nguoi dung bam
+        show_selected_table(); //Doi bang
+      } //Het kiem tra bam
+      break; //Het radio bang
     case CONTROL_RADIO_LIVE: //Nut chon do thi Live
     case CONTROL_RADIO_HISTORY: //Nut chon do thi History
       if (notification==BN_CLICKED){ //Nguoi dung bam
@@ -1130,6 +1655,7 @@ static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMA
 
 static LRESULT CALLBACK main_window_procedure(HWND window, UINT message, WPARAM word_parameter, LPARAM long_parameter){ //Windows goi ham nay moi khi cua so chinh co su kien
   MINMAXINFO *size_limits; //Gioi han kich thuoc cua so
+  COLORREF text_color; //Mau chu o cam bien
 
   switch (message){ //Chon theo su kien
     case WM_CREATE: //Cua so vua tao, chua hien
@@ -1153,27 +1679,39 @@ static LRESULT CALLBACK main_window_procedure(HWND window, UINT message, WPARAM 
     case WM_COMMAND: //Bam nut, doi ComboBox
       handle_command(LOWORD(word_parameter), HIWORD(word_parameter)); //Xu ly theo control
       return 0; //Da xu ly
-    case WM_CTLCOLORSTATIC: //EDIT chi doc ve nen xam, doi sang trang cho log de doc
-      if ((HWND)long_parameter==edit_log){ //Chi ap dung cho khung log
+    case WM_CTLCOLORSTATIC: //EDIT chi doc ve nen xam, doi sang trang cho log de doc, o cam bien doi mau chu
+      if ((HWND)long_parameter==edit_log){ //Khung log
         SetBkColor((HDC)word_parameter, GetSysColor(COLOR_WINDOW)); //Nen chu mau trang
         return (LRESULT)GetSysColorBrush(COLOR_WINDOW); //Co to he thong, khong can xoa
       } //Het kiem tra khung log
+      if (sensor_cell_color((HWND)long_parameter, &text_color)){ //O cam bien can mau rieng
+        SetTextColor((HDC)word_parameter, text_color); //Xam khi "No data", do khi loi
+        SetBkColor((HDC)word_parameter, GetSysColor(COLOR_BTNFACE)); //Nen giong cua so
+        return (LRESULT)GetSysColorBrush(COLOR_BTNFACE); //Co to he thong, khong can xoa
+      } //Het kiem tra o cam bien
       break; //Control khac de mac dinh
     case WM_APP_SERIAL_LINE: //Thread doc hoac bo mo phong gui 1 dong
-      handle_received_line((const char *)long_parameter); //Xu ly dong
+      if (is_line_current(word_parameter)){ //Bo dong con sot cua lan ket noi cu hoac mo phong da tat
+        handle_received_line((const char *)long_parameter, word_parameter==LINE_SOURCE_SIMULATION); //Xu ly dong
+      } //Het kiem tra nguon
       free((char *)long_parameter); //Giai phong chuoi malloc ben gui
       return 0; //Da xu ly
     case WM_APP_SERIAL_DISCONNECTED: //Thread doc bao mat ket noi
       handle_serial_disconnected(word_parameter, (DWORD)long_parameter); //Tu ngat
       return 0; //Da xu ly
     case WM_TIMER: //Timer het han
-      if (word_parameter==TIMER_SIMULATION){ //Timer mo phong
-        simulation_generate_measurement(); //Tao 1 dong DATA gia
+      if (simulation_handles_timer(word_parameter)){ //Timer mo phong
+        simulation_handle_timer(word_parameter); //Tao dong DATA gia
+      } else if (word_parameter==TIMER_RECONNECT){ //Timer ket noi lai
+        reconnect_tick(); //Thu mo lai cong
+      } else if (word_parameter==TIMER_SENSOR_STATE){ //Timer kiem tra cam bien
+        refresh_sensor_states(); //Hien "No data" khi qua 3 chu ky
       } //Het kiem tra timer
       return 0; //Da xu ly
     case WM_DESTROY: //Nguoi dung bam nut X
-      KillTimer(window, TIMER_SIMULATION); //Dung timer mo phong
-      simulation_stop(); //Dung mo phong
+      KillTimer(window, TIMER_RECONNECT); //Dung thu ket noi lai
+      KillTimer(window, TIMER_SENSOR_STATE); //Dung kiem tra cam bien
+      simulation_stop(); //Dung mo phong va timer cua no
       serial_port_close(); //Dung thread doc, dong cong
       discard_pending_lines(); //Giai phong dong con trong hang doi
       database_close(); //Dong DB

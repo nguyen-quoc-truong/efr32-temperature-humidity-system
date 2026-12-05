@@ -3,15 +3,15 @@
 
 #include <stdbool.h> //Kieu bool
 #include <stdint.h> //Kieu uint32_t
-#include <windows.h> //Kieu HWND
+#include <windows.h> //Kieu HWND, UINT_PTR
 
-#define SIMULATION_SENSOR_NAME "SIMULATION" //Ten cam bien luu vao DB de phan biet voi du lieu that
+#define SIMULATION_SENSOR_PREFIX "SIMULATION " //Tien to cua so ten cam bien khi luu DB, vi du "SIMULATION DHT22", de phan biet voi du lieu that
 
-void simulation_start(HWND notify_window); //Bat mo phong, gui dong khoi dong va CONFIG giong board vua reset
-void simulation_stop(void); //Tat mo phong
+bool simulation_start(HWND notify_window); //Bat mo phong, gui dong khoi dong, STATUS va CONFIG giong board vua reset, false neu SetTimer loi
+void simulation_stop(void); //Tat mo phong va huy timer
 bool simulation_is_running(void); //true neu dang mo phong
-uint32_t simulation_period_milliseconds(void); //Chu ky tao du lieu hien tai, dung de dat timer
-void simulation_generate_measurement(void); //Tao 1 dong DATA gia, goi moi lan WM_TIMER
+bool simulation_handles_timer(UINT_PTR timer_identifier); //true neu timer thuoc bo mo phong
+void simulation_handle_timer(UINT_PTR timer_identifier); //Goi khi WM_TIMER cua TIMER_SIMULATION hoac TIMER_SIMULATION_SECOND_SENSOR
 void simulation_handle_command(const char *command); //Tra loi lenh SET, GET giong firmware
 
 #endif //Het SIMULATION_H

@@ -39,22 +39,33 @@ static bool line_is_other(const char *text){ //Kiem tra dong bi coi la dong khac
   return (recognized==false) && (line.type==PROTOCOL_LINE_OTHER); //Phai tra false va loai OTHER
 } //Het ham line_is_other
 
+static bool line_is_invalid_data(const char *text){ //Kiem tra dong DATA sai cu phap duoc nhan ra kem ly do
+  protocol_line_t line; //Ket qua phan tich
+  bool recognized = protocol_parse_line(text, &line); //Phan tich
+
+  return (recognized) && (line.type==PROTOCOL_LINE_INVALID_DATA) && (line.message[0]!='\0'); //Phai co ly do de luu vao rejected_measurements
+} //Het ham line_is_invalid_data
+
 static void test_data_lines(void){ //Thu cac dong DATA
   check(data_line_is("DATA,DHT22,25.3,60.5", "DHT22", 25.3, 60.5), "DATA positive temperature"); //Nhiet do duong
   check(data_line_is("DATA,DHT22,-5.3,60.5", "DHT22", -5.3, 60.5), "DATA negative temperature"); //Nhiet do am
-  check(data_line_is("DATA,AHT20,0.0,100.0", "AHT20", 0.0, 100.0), "DATA other sensor name and humidity 100"); //Ten cam bien khac, khong viet cung DHT22
+  check(data_line_is("DATA,AHT20,24.8,55.1", "AHT20", 24.8, 55.1), "DATA AHT20"); //Cam bien thu 2 cua firmware moi
+  check(data_line_is("DATA,AHT20,0.0,100.0", "AHT20", 0.0, 100.0), "DATA AHT20 humidity 100"); //Bien tren do am
+  check(data_line_is("DATA,SHT31,21.0,48.5", "SHT31", 21.0, 48.5), "DATA unknown sensor name"); //Ten la van nhan, khong viet cung ten cam bien
   check(data_line_is("DATA,DHT22,-40.0,0.0", "DHT22", -40.0, 0.0), "DATA minimum DHT22 range"); //Bien duoi DHT22
   check(data_line_is("DATA,DHT22,25.3,60.5  ", "DHT22", 25.3, 60.5), "DATA with trailing spaces"); //Dau cach thua cuoi dong
-  check(line_is_other("DATA,DHT22,25.3"), "DATA missing humidity"); //Thieu truong
-  check(line_is_other("DATA,DHT22,25.3,60.5,1"), "DATA extra field"); //Thua truong
-  check(line_is_other("DATA,,25.3,60.5"), "DATA empty sensor name"); //Ten rong
-  check(line_is_other("DATA,DHT 22,25.3,60.5"), "DATA sensor name with space"); //Ten co dau cach
-  check(line_is_other("DATA,DHT22,abc,60.5"), "DATA temperature not a number"); //Nhiet do khong phai so
-  check(line_is_other("DATA,DHT22,25.3,"), "DATA empty humidity"); //Do am rong
-  check(line_is_other("DATA,DHT22,nan,60.5"), "DATA temperature nan"); //Chuoi nan strtod chap nhan nhung minh khong
-  check(line_is_other("DATA,DHT22,1e2,60.5"), "DATA temperature exponent"); //Dang so mu khong dung
-  check(line_is_other("DATA,DHT22,25.3,160.0"), "DATA humidity above 100"); //Do am vo ly
-  check(line_is_other("DATA,DHT22,-200.0,50.0"), "DATA temperature too low"); //Nhiet do vo ly
+  check(data_line_is("DATA,AHT20,25.1,150.0", "AHT20", 25.1, 150.0), "DATA humidity 150 parsed, range checked by database"); //Pham vi do database kiem tra
+  check(data_line_is("DATA,DHT22,-200.0,50.0", "DHT22", -200.0, 50.0), "DATA temperature -200 parsed, range checked by database"); //Pham vi do database kiem tra
+  check(line_is_invalid_data("DATA,DHT22,25.3"), "DATA missing humidity"); //Thieu truong
+  check(line_is_invalid_data("DATA,DHT22,25.3,60.5,1"), "DATA extra field"); //Thua truong
+  check(line_is_invalid_data("DATA,1,2,3,4,5,6,7,8,9"), "DATA too many fields"); //Qua so truong split_fields giu duoc
+  check(line_is_invalid_data("DATA"), "DATA without fields"); //Chi co chu DATA
+  check(line_is_invalid_data("DATA,,25.3,60.5"), "DATA empty sensor name"); //Ten rong
+  check(line_is_invalid_data("DATA,DHT 22,25.3,60.5"), "DATA sensor name with space"); //Ten co dau cach
+  check(line_is_invalid_data("DATA,DHT22,abc,60.5"), "DATA temperature not a number"); //Nhiet do khong phai so
+  check(line_is_invalid_data("DATA,DHT22,25.3,"), "DATA empty humidity"); //Do am rong
+  check(line_is_invalid_data("DATA,DHT22,nan,60.5"), "DATA temperature nan"); //Chuoi nan strtod chap nhan nhung minh khong
+  check(line_is_invalid_data("DATA,DHT22,1e2,60.5"), "DATA temperature exponent"); //Dang so mu khong dung
   check(line_is_other("data,DHT22,25.3,60.5"), "DATA lowercase prefix"); //Firmware luon gui chu hoa
 } //Het ham test_data_lines
 
@@ -73,21 +84,59 @@ static void test_configuration_lines(void){ //Thu cac dong CONFIG
   check(line_is_other("CONFIG,SPEED=1,ADV=1000,FILTER=3"), "CONFIG unknown key"); //Key la
 } //Het ham test_configuration_lines
 
-static void test_message_lines(void){ //Thu cac dong OK va ERROR
+static bool message_line_is(const char *text, protocol_line_type_t type, const char *message){ //Kiem tra dong OK, ERROR, STATUS dung loai va noi dung
   protocol_line_t line; //Ket qua phan tich
-  bool recognized; //Ket qua tra ve
 
-  recognized = protocol_parse_line("OK,PERIOD", &line); //Lenh SET PERIOD thanh cong
-  check((recognized) && (line.type==PROTOCOL_LINE_OK) && (strcmp(line.message, "PERIOD")==0), "OK,PERIOD"); //Dung loai va noi dung
-  recognized = protocol_parse_line("OK,ADV", &line); //Lenh SET ADV thanh cong
-  check((recognized) && (line.type==PROTOCOL_LINE_OK) && (strcmp(line.message, "ADV")==0), "OK,ADV"); //Dung loai va noi dung
-  recognized = protocol_parse_line("ERROR,PERIOD OUT OF RANGE", &line); //Loi pham vi
-  check((recognized) && (line.type==PROTOCOL_LINE_ERROR) && (strcmp(line.message, "PERIOD OUT OF RANGE")==0), "ERROR,PERIOD OUT OF RANGE"); //Dung loai va noi dung
-  recognized = protocol_parse_line("ERROR,DHT22 READ FAILED", &line); //Loi doc cam bien
-  check((recognized) && (line.type==PROTOCOL_LINE_ERROR) && (strcmp(line.message, "DHT22 READ FAILED")==0), "ERROR,DHT22 READ FAILED"); //Dung loai va noi dung
+  if (protocol_parse_line(text, &line)==false){ //Khong nhan ra dong
+    return false; //Sai
+  } //Het kiem tra phan tich
+  return (line.type==type) && (strcmp(line.message, message)==0); //Dung loai va noi dung
+} //Het ham message_line_is
+
+static void test_message_lines(void){ //Thu cac dong OK, ERROR va STATUS
+  check(message_line_is("OK,PERIOD", PROTOCOL_LINE_OK, "PERIOD"), "OK,PERIOD"); //Lenh SET PERIOD thanh cong
+  check(message_line_is("OK,ADV", PROTOCOL_LINE_OK, "ADV"), "OK,ADV"); //Lenh SET ADV thanh cong
+  check(message_line_is("ERROR,PERIOD OUT OF RANGE", PROTOCOL_LINE_ERROR, "PERIOD OUT OF RANGE"), "ERROR,PERIOD OUT OF RANGE"); //Loi pham vi
+  check(message_line_is("ERROR,DHT22 READ FAILED", PROTOCOL_LINE_ERROR, "DHT22 READ FAILED"), "ERROR,DHT22 READ FAILED"); //Loi doc cam bien
+  check(message_line_is("ERROR,AHT20 NOT FOUND", PROTOCOL_LINE_ERROR, "AHT20 NOT FOUND"), "ERROR,AHT20 NOT FOUND"); //Chua cam AHT20
+  check(message_line_is("ERROR,AHT20 CRC ERROR", PROTOCOL_LINE_ERROR, "AHT20 CRC ERROR"), "ERROR,AHT20 CRC ERROR"); //Sai CRC
+  check(message_line_is("STATUS,AHT20 CONNECTED", PROTOCOL_LINE_STATUS, "AHT20 CONNECTED"), "STATUS,AHT20 CONNECTED"); //Loai dong moi
+  check(message_line_is("STATUS,BOARD READY", PROTOCOL_LINE_STATUS, "BOARD READY"), "STATUS with other content"); //Noi dung STATUS bat ky
   check(line_is_other("OK,"), "OK without message"); //Khong co noi dung
   check(line_is_other("ERROR"), "ERROR without comma"); //Thieu dau phay
+  check(line_is_other("STATUS,"), "STATUS without message"); //Khong co noi dung
+  check(line_is_other("STATUS"), "STATUS without comma"); //Thieu dau phay
 } //Het ham test_message_lines
+
+static bool sensor_event_is(const char *text, const char *sensor_name, protocol_sensor_event_t event){ //Kiem tra tach su kien cam bien, sensor_name NULL nghia la phai khong phai su kien
+  protocol_line_t line; //Ket qua phan tich
+  char name[PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH]; //Ten cam bien tach duoc
+  protocol_sensor_event_t parsed_event = PROTOCOL_SENSOR_EVENT_CONNECTED; //Su kien tach duoc
+  bool found; //Co phai su kien cam bien
+
+  if (protocol_parse_line(text, &line)==false){ //Khong nhan ra dong
+    return false; //Sai
+  } //Het kiem tra phan tich
+  found = protocol_parse_sensor_event(&line, name, sizeof(name), &parsed_event); //Tach su kien
+  if (sensor_name==NULL){ //Mong doi khong phai su kien cam bien
+    return found==false; //Phai tra false
+  } //Het truong hop khong phai su kien
+  return (found) && (strcmp(name, sensor_name)==0) && (parsed_event==event); //Dung ten va dung su kien
+} //Het ham sensor_event_is
+
+static void test_sensor_events(void){ //Thu tach su kien cam bien tu STATUS va ERROR
+  check(sensor_event_is("STATUS,AHT20 CONNECTED", "AHT20", PROTOCOL_SENSOR_EVENT_CONNECTED), "Event AHT20 connected"); //Cam AHT20
+  check(sensor_event_is("ERROR,AHT20 NOT FOUND", "AHT20", PROTOCOL_SENSOR_EVENT_NOT_FOUND), "Event AHT20 not found"); //Rut AHT20
+  check(sensor_event_is("ERROR,AHT20 CRC ERROR", "AHT20", PROTOCOL_SENSOR_EVENT_CRC_ERROR), "Event AHT20 CRC error"); //Sai CRC
+  check(sensor_event_is("ERROR,AHT20 BUSY", "AHT20", PROTOCOL_SENSOR_EVENT_BUSY), "Event AHT20 busy"); //Chua do xong
+  check(sensor_event_is("ERROR,DHT22 READ FAILED", "DHT22", PROTOCOL_SENSOR_EVENT_READ_FAILED), "Event DHT22 read failed"); //DHT22 loi
+  check(sensor_event_is("ERROR,SHT31 NOT FOUND", "SHT31", PROTOCOL_SENSOR_EVENT_NOT_FOUND), "Event unknown sensor name"); //Ten la van nhan
+  check(sensor_event_is("ERROR,PERIOD OUT OF RANGE", NULL, PROTOCOL_SENSOR_EVENT_CONNECTED), "Command error is not a sensor event"); //Loi lenh
+  check(sensor_event_is("ERROR,ADV FAILED", NULL, PROTOCOL_SENSOR_EVENT_CONNECTED), "ADV FAILED is not a sensor event"); //Loi lenh, giong duoi FAILED
+  check(sensor_event_is("ERROR,UNKNOWN COMMAND", NULL, PROTOCOL_SENSOR_EVENT_CONNECTED), "UNKNOWN COMMAND is not a sensor event"); //Loi lenh
+  check(sensor_event_is("STATUS,AHT20 NOT FOUND", NULL, PROTOCOL_SENSOR_EVENT_CONNECTED), "NOT FOUND in STATUS is not an event"); //Sai loai dong
+  check(sensor_event_is("OK,PERIOD", NULL, PROTOCOL_SENSOR_EVENT_CONNECTED), "OK line is not an event"); //Dong OK
+} //Het ham test_sensor_events
 
 static void test_garbage_lines(void){ //Thu dong rac va dong qua dai
   char long_line[LONG_LINE_LENGTH + 1]; //Dong dai hon gioi han
@@ -186,7 +235,8 @@ static void test_command_parser(void){ //Thu phan tich lenh dung cho mo phong
 int main(void){ //Chay tat ca phep thu
   test_data_lines(); //Dong DATA
   test_configuration_lines(); //Dong CONFIG
-  test_message_lines(); //Dong OK, ERROR
+  test_message_lines(); //Dong OK, ERROR, STATUS
+  test_sensor_events(); //Su kien cam bien
   test_garbage_lines(); //Dong rac, dong qua dai
   test_line_assembler(); //Bo ghep dong
   test_commands(); //Tao lenh SET

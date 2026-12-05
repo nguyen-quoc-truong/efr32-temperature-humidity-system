@@ -50,6 +50,45 @@
         "${workspaceFolder}/src/database.c",
         "${workspaceFolder}/src/chart.c",
         "${workspaceFolder}/src/simulation.c",
+        "-mwindows",
+        "-static",
+        "-lsqlite3",
+        "-lcomctl32",
+        "-lcomdlg32",
+        "-lgdi32",
+        "-ladvapi32"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PATH": "C:\\msys64\\ucrt64\\bin;${env:PATH}"
+        }
+      },
+      "dependsOn": "Create build folder",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Build temperature humidity monitor with manifest",
+      "type": "process",
+      "command": "C:/msys64/ucrt64/bin/gcc.exe",
+      "args": [
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-O2",
+        "-o",
+        "${workspaceFolder}/build/temperature_humidity_monitor.exe",
+        "${workspaceFolder}/src/main.c",
+        "${workspaceFolder}/src/main_window.c",
+        "${workspaceFolder}/src/serial_port.c",
+        "${workspaceFolder}/src/protocol.c",
+        "${workspaceFolder}/src/database.c",
+        "${workspaceFolder}/src/chart.c",
+        "${workspaceFolder}/src/simulation.c",
         "${workspaceFolder}/build/application_resource.o",
         "-mwindows",
         "-static",
@@ -66,10 +105,6 @@
         }
       },
       "dependsOn": "Compile resources",
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      },
       "problemMatcher": ["$gcc"]
     },
     {
