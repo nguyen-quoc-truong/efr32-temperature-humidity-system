@@ -10,6 +10,7 @@ typedef enum{
   UART_COMMAND_SET_SENSOR, //SET SENSOR <ALL|DHT22|AHT20>: chon cam bien can do
   UART_COMMAND_SET_DISPLAY, //SET DISPLAY <ALL|TEMPERATURE|HUMIDITY>: chon dai luong hien tren LCD
   UART_COMMAND_GET_CONFIG, //GET CONFIG: hoi cau hinh hien tai
+  UART_COMMAND_RESET_CONFIG, //RESET CONFIG: tra ve cau hinh mac dinh
   UART_COMMAND_CHECKSUM_ERROR, //Dong co khung $...*XX nhung checksum sai
   UART_COMMAND_UNKNOWN //Lenh sai cu phap
 } uart_command_type_t; //Cac loai lenh PC gui xuong

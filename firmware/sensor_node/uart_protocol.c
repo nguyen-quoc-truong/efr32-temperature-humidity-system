@@ -14,8 +14,8 @@
 
 static char line_buffer[LINE_BUFFER_SIZE]; //Chua cac ky tu cua dong dang nhan
 static uint32_t line_length = 0; //So ky tu da nhan trong dong
-static const char *sensor_mode_names[] = {"ALL", "DHT22", "AHT20"}; //Ten chu cua sensor_mode_t, dung thu tu enum
-static const char *display_mode_names[] = {"ALL", "TEMPERATURE", "HUMIDITY"}; //Ten chu cua display_mode_t, dung thu tu enum
+static const char *sensor_mode_names[SENSOR_MODE_COUNT] = {"ALL", "DHT22", "AHT20"}; //Ten chu cua sensor_mode_t, dung thu tu enum
+static const char *display_mode_names[DISPLAY_MODE_COUNT] = {"ALL", "TEMPERATURE", "HUMIDITY"}; //Ten chu cua display_mode_t, dung thu tu enum
 
 static uint8_t calculate_checksum(const char *text, uint32_t length){ //XOR tat ca ky tu noi dung, giong checksum cua NMEA
   uint8_t checksum = 0; //Gia tri khoi dau
@@ -113,12 +113,16 @@ static void parse_line(uart_command_t *command){ //Tach dong lenh trong line_buf
     command->type = UART_COMMAND_SET_ADVERTISING;
   } else if ((strncmp(line_buffer, "SET FILTER ", 11)==0) && parse_number(line_buffer + 11, &command->value)){ //11 = do dai "SET FILTER "
     command->type = UART_COMMAND_SET_FILTER;
-  } else if ((strncmp(line_buffer, "SET SENSOR ", 11)==0) && parse_name(line_buffer + 11, sensor_mode_names, 3, &command->value)){ //11 = do dai "SET SENSOR "
+  } else if ((strncmp(line_buffer, "SET SENSOR ", 11)==0) && parse_name(line_buffer + 11, sensor_mode_names, SENSOR_MODE_COUNT, &command->value)){ //11 = do dai "SET SENSOR "
     command->type = UART_COMMAND_SET_SENSOR;
-  } else if ((strncmp(line_buffer, "SET DISPLAY ", 12)==0) && parse_name(line_buffer + 12, display_mode_names, 3, &command->value)){ //12 = do dai "SET DISPLAY "
+  } else if ((strncmp(line_buffer, "SET DISPLAY ", 12)==0) && parse_name(line_buffer + 12, display_mode_names, DISPLAY_MODE_COUNT, &command->value)){ //12 = do dai "SET DISPLAY "
     command->type = UART_COMMAND_SET_DISPLAY;
   } else if (strcmp(line_buffer, "GET CONFIG")==0){
     command->type = UART_COMMAND_GET_CONFIG;
+  } else if (strcmp(line_buffer, "GET CONFIG")==0){
+    command->type = UART_COMMAND_GET_CONFIG;
+  } else if (strcmp(line_buffer, "RESET CONFIG")==0){
+    command->type = UART_COMMAND_RESET_CONFIG;
   } //Het phan loai lenh
 } //Het ham parse_line
 

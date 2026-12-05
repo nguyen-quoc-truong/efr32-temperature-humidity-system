@@ -11,24 +11,15 @@
 #include "ble_advertising.h" //Quang ba BLE nhiet do, do am
 #include "uart_protocol.h" //Giao thuc UART voi PC
 #include "moving_average.h" //Bo loc trung binh truot
+#include "configuration_storage.h" //Luu cau hinh vao flash (NVM3)
 
-#define SENSOR_PERIOD_DEFAULT_MILLISECONDS 2000 //Chu ky doc mac dinh
-#define SENSOR_PERIOD_MINIMUM_MILLISECONDS 2000 //DHT22 can toi thieu 2 s giua 2 lan doc
-#define SENSOR_PERIOD_MAXIMUM_MILLISECONDS 60000 //Chu ky doc toi da 60 s
-#define ADVERTISING_INTERVAL_DEFAULT_MILLISECONDS 1000 //Chu ky quang ba mac dinh
-#define FILTER_WINDOW_DEFAULT 3 //Mac dinh lay trung binh 3 lan do gan nhat
 #define AHT20_POWER_UP_MILLISECONDS 100 //AHT20 can it nhat 40 ms sau khi cap nguon
 #define AHT20_RETRY_MILLISECONDS 10000 //Chua co AHT20 thi 10 s thu khoi tao lai 1 lan
 
 static sl_sleeptimer_timer_handle_t sensor_timer; //Timer doc cam bien dinh ky
 static volatile bool sensor_read_requested = false; //Co bao den luc doc, volatile vi bi sua trong ngat
-static system_configuration_t configuration = { //Cau hinh hien tai, PC doi duoc qua UART
-  SENSOR_PERIOD_DEFAULT_MILLISECONDS, //period_milliseconds
-  ADVERTISING_INTERVAL_DEFAULT_MILLISECONDS, //advertising_interval_milliseconds
-  FILTER_WINDOW_DEFAULT, //filter_window
-  SENSOR_MODE_ALL, //sensor_mode
-  DISPLAY_MODE_ALL //display_mode
-};
+static const system_configuration_t default_configuration = SYSTEM_CONFIGURATION_DEFAULT; //Cau hinh mac dinh, dung khi chua luu hoac khi RESET CONFIG
+static system_configuration_t configuration = SYSTEM_CONFIGURATION_DEFAULT; //Cau hinh hien tai, PC doi duoc qua UART va luu vao flash
 static uint32_t measurement_sequence = 0; //So thu tu chu ky do, gui kem dong DATA de PC phat hien mat dong
 static moving_average_t dht22_temperature_filter; //Bo loc nhiet do DHT22
 static moving_average_t dht22_humidity_filter; //Bo loc do am DHT22
@@ -62,6 +53,20 @@ static void reset_filters(void){ //Xoa ca 4 bo loc va dat lai so mau
 static void refresh_display(void){ //Ve lai LCD voi so do va cau hinh hien tai
   display_update(&display_values, &configuration);
 } //Het ham refresh_display
+
+static void save_configuration(void){ //Luu cau hinh vao flash, bao loi neu khong ghi duoc
+  if (configuration_storage_save(&configuration)!=SL_STATUS_OK){ //Ghi NVM3 that bai
+    uart_protocol_send_error("CONFIG SAVE FAILED");
+  } //Het kiem tra ghi
+} //Het ham save_configuration
+
+static void apply_configuration(void){ //Ap dung toan bo cau hinh hien tai cho timer, BLE, bo loc va LCD
+  sl_sleeptimer_stop_timer(&sensor_timer); //Dung timer cu (neu chua chay thi ham chi tra ve loi, khong sao)
+  sl_sleeptimer_start_periodic_timer_ms(&sensor_timer, configuration.period_milliseconds, sensor_timer_callback, NULL, 0, 0); //Chay timer voi chu ky hien tai
+  ble_advertising_set_interval(configuration.advertising_interval_milliseconds); //Chua quang ba thi chi luu, dang quang ba thi doi ngay
+  reset_filters(); //Bo loc theo so mau hien tai
+  refresh_display(); //LCD hien cau hinh hien tai
+} //Het ham apply_configuration
 
 static void try_initialize_aht20(void){ //Thu khoi tao AHT20 va bao ket qua len PC
   aht20_last_attempt_tick = sl_sleeptimer_get_tick_count(); //Ghi lai thoi diem thu
@@ -172,6 +177,7 @@ static void handle_command(const uart_command_t *command){ //Thuc hien lenh PC g
       sl_sleeptimer_stop_timer(&sensor_timer); //Dung timer cu
       sl_sleeptimer_start_periodic_timer_ms(&sensor_timer, configuration.period_milliseconds, sensor_timer_callback, NULL, 0, 0); //Chay lai voi chu ky moi
       refresh_display(); //LCD hien chu ky moi ngay lap tuc
+      save_configuration(); //Luu vao flash
       uart_protocol_send_ok("PERIOD");
       break;
     case UART_COMMAND_SET_ADVERTISING: //SET ADV <ms>
@@ -180,6 +186,7 @@ static void handle_command(const uart_command_t *command){ //Thuc hien lenh PC g
         break;
       } //Het kiem tra ket qua
       configuration.advertising_interval_milliseconds = command->value; //Luu chu ky quang ba moi
+      save_configuration(); //Luu vao flash
       uart_protocol_send_ok("ADV");
       break;
     case UART_COMMAND_SET_FILTER: //SET FILTER <so mau>
@@ -190,20 +197,30 @@ static void handle_command(const uart_command_t *command){ //Thuc hien lenh PC g
       configuration.filter_window = command->value; //Luu so mau moi
       reset_filters(); //Xoa bo loc cu, bat dau lai voi so mau moi
       refresh_display(); //LCD hien so mau moi ngay lap tuc
+      save_configuration(); //Luu vao flash
       uart_protocol_send_ok("FILTER");
       break;
     case UART_COMMAND_SET_SENSOR: //SET SENSOR <ALL|DHT22|AHT20>
       configuration.sensor_mode = (sensor_mode_t)command->value; //uart_protocol da kiem tra ten hop le
       refresh_display(); //LCD hien "Disabled" cho cam bien bi tat
+      save_configuration(); //Luu vao flash
       uart_protocol_send_ok("SENSOR");
       break;
     case UART_COMMAND_SET_DISPLAY: //SET DISPLAY <ALL|TEMPERATURE|HUMIDITY>
       configuration.display_mode = (display_mode_t)command->value; //uart_protocol da kiem tra ten hop le
       refresh_display(); //LCD doi che do hien thi ngay
+      save_configuration(); //Luu vao flash
       uart_protocol_send_ok("DISPLAY");
       break;
     case UART_COMMAND_GET_CONFIG: //GET CONFIG
       uart_protocol_send_config(&configuration);
+      break;
+    case UART_COMMAND_RESET_CONFIG: //RESET CONFIG
+      configuration = default_configuration; //Tra ve gia tri mac dinh
+      apply_configuration(); //Ap dung ngay cho timer, BLE, bo loc, LCD
+      save_configuration(); //Luu mac dinh vao flash
+      uart_protocol_send_ok("RESET");
+      uart_protocol_send_config(&configuration); //Bao PC cau hinh moi de dong bo giao dien
       break;
     case UART_COMMAND_CHECKSUM_ERROR: //Dong co khung nhung checksum sai
       uart_protocol_send_error("CHECKSUM"); //PC se gui lai lenh
@@ -218,11 +235,15 @@ SL_WEAK void app_init(void){
   app_log("Sensor node started\r\n"); //Bao board da khoi dong
   display_init(); //Khoi tao LCD
   dht22_init(); //Khoi tao cam bien DHT22
-  reset_filters(); //Khoi tao 4 bo loc
-  ble_advertising_set_interval(configuration.advertising_interval_milliseconds); //Chua quang ba nen chi luu gia tri, ble_advertising_start se dung
+  if (configuration_storage_load(&configuration)==SL_STATUS_OK){ //Co cau hinh hop le da luu tu lan truoc
+    uart_protocol_send_status("CONFIG LOADED");
+  } else { //Lan dau chay hoac du lieu hong
+    configuration = default_configuration; //Dung mac dinh
+    uart_protocol_send_status("CONFIG DEFAULT");
+  } //Het kiem tra doc cau hinh
   sl_sleeptimer_delay_millisecond(AHT20_POWER_UP_MILLISECONDS); //Cho AHT20 on dinh sau khi cap nguon
   try_initialize_aht20(); //Thu khoi tao AHT20, chua cam thi van chay tiep voi DHT22
-  sl_sleeptimer_start_periodic_timer_ms(&sensor_timer, configuration.period_milliseconds, sensor_timer_callback, NULL, 0, 0); //Goi callback moi chu ky
+  apply_configuration(); //Bo loc, chu ky quang ba, timer, LCD theo cau hinh vua doc
   uart_protocol_send_config(&configuration); //Bao cau hinh ban dau cho PC
 } //Het ham app_init
 
