@@ -1,3 +1,4 @@
+#include "advertising_crypto.h" //Ma hoa AES-CCM cho goi quang ba (Cau 3)
 #include "em_common.h"
 #include "app_assert.h"
 #include "sl_bluetooth.h"
@@ -243,6 +244,11 @@ SL_WEAK void app_init(void){
   } //Het kiem tra doc cau hinh
   sl_sleeptimer_delay_millisecond(AHT20_POWER_UP_MILLISECONDS); //Cho AHT20 on dinh sau khi cap nguon
   try_initialize_aht20(); //Thu khoi tao AHT20, chua cam thi van chay tiep voi DHT22
+  if ((advertising_crypto_init()==SL_STATUS_OK) && advertising_crypto_self_test()){ //Nap khoa va kiem tra ma hoa bang vector mau
+    uart_protocol_send_status("CRYPTO SELF TEST PASSED");
+  } else {
+    uart_protocol_send_error("CRYPTO SELF TEST FAILED"); //Thuong do chua cai component CCM
+  } //Het kiem tra ma hoa
   apply_configuration(); //Bo loc, chu ky quang ba, timer, LCD theo cau hinh vua doc
   uart_protocol_send_config(&configuration); //Bao cau hinh ban dau cho PC
 } //Het ham app_init
