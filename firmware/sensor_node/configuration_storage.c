@@ -4,7 +4,7 @@
 #include "configuration_storage.h"
 
 #define CONFIGURATION_STORAGE_KEY 0x01000 //Khoa doi tuong NVM3, nam trong vung danh cho ung dung (stack Bluetooth dung vung 0x4xxxx)
-#define CONFIGURATION_STORAGE_VERSION 1 //Tang khi doi cau truc de khong doc nham du lieu cu
+#define CONFIGURATION_STORAGE_VERSION 2 //Tang khi doi cau truc de khong doc nham du lieu cu (2: them advertising_mode)
 
 typedef struct{
   uint32_t version; //Phien ban cau truc
@@ -21,7 +21,7 @@ bool configuration_storage_is_valid(const system_configuration_t *configuration)
   if ((configuration->filter_window<1) || (configuration->filter_window>MOVING_AVERAGE_MAXIMUM_WINDOW)){ //So mau loc ngoai pham vi
     return false;
   } //Het kiem tra so mau loc
-  if (((uint32_t)configuration->sensor_mode>=SENSOR_MODE_COUNT) || ((uint32_t)configuration->display_mode>=DISPLAY_MODE_COUNT)){ //Gia tri enum la
+  if (((uint32_t)configuration->sensor_mode>=SENSOR_MODE_COUNT) || ((uint32_t)configuration->display_mode>=DISPLAY_MODE_COUNT) || ((uint32_t)configuration->advertising_mode>=ADVERTISING_MODE_COUNT)){ //Gia tri enum la
     return false;
   } //Het kiem tra enum
   return true;

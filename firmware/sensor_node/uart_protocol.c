@@ -16,6 +16,7 @@ static char line_buffer[LINE_BUFFER_SIZE]; //Chua cac ky tu cua dong dang nhan
 static uint32_t line_length = 0; //So ky tu da nhan trong dong
 static const char *sensor_mode_names[SENSOR_MODE_COUNT] = {"ALL", "DHT22", "AHT20"}; //Ten chu cua sensor_mode_t, dung thu tu enum
 static const char *display_mode_names[DISPLAY_MODE_COUNT] = {"ALL", "TEMPERATURE", "HUMIDITY"}; //Ten chu cua display_mode_t, dung thu tu enum
+static const char *advertising_mode_names[ADVERTISING_MODE_COUNT] = {"PLAIN", "SECURE"}; //Ten chu cua advertising_mode_t, dung thu tu enum
 
 static uint8_t calculate_checksum(const char *text, uint32_t length){ //XOR tat ca ky tu noi dung, giong checksum cua NMEA
   uint8_t checksum = 0; //Gia tri khoi dau
@@ -117,8 +118,8 @@ static void parse_line(uart_command_t *command){ //Tach dong lenh trong line_buf
     command->type = UART_COMMAND_SET_SENSOR;
   } else if ((strncmp(line_buffer, "SET DISPLAY ", 12)==0) && parse_name(line_buffer + 12, display_mode_names, DISPLAY_MODE_COUNT, &command->value)){ //12 = do dai "SET DISPLAY "
     command->type = UART_COMMAND_SET_DISPLAY;
-  } else if (strcmp(line_buffer, "GET CONFIG")==0){
-    command->type = UART_COMMAND_GET_CONFIG;
+  } else if ((strncmp(line_buffer, "SET BLE ", 8)==0) && parse_name(line_buffer + 8, advertising_mode_names, ADVERTISING_MODE_COUNT, &command->value)){ //8 = do dai "SET BLE "
+    command->type = UART_COMMAND_SET_BLE;
   } else if (strcmp(line_buffer, "GET CONFIG")==0){
     command->type = UART_COMMAND_GET_CONFIG;
   } else if (strcmp(line_buffer, "RESET CONFIG")==0){
@@ -165,7 +166,7 @@ void uart_protocol_send_data(uint32_t sequence, const char *sensor_name, int16_t
 } //Het ham uart_protocol_send_data
 
 void uart_protocol_send_config(const system_configuration_t *configuration){
-  send_frame("CONFIG,PERIOD=%lu,ADV=%lu,FILTER=%lu,SENSOR=%s,DISPLAY=%s", (unsigned long)configuration->period_milliseconds, (unsigned long)configuration->advertising_interval_milliseconds, (unsigned long)configuration->filter_window, sensor_mode_names[configuration->sensor_mode], display_mode_names[configuration->display_mode]); //Gui du 5 thong so cau hinh
+  send_frame("CONFIG,PERIOD=%lu,ADV=%lu,FILTER=%lu,SENSOR=%s,DISPLAY=%s,BLE=%s", (unsigned long)configuration->period_milliseconds, (unsigned long)configuration->advertising_interval_milliseconds, (unsigned long)configuration->filter_window, sensor_mode_names[configuration->sensor_mode], display_mode_names[configuration->display_mode], advertising_mode_names[configuration->advertising_mode]); //Gui du 6 thong so cau hinh
 } //Het ham uart_protocol_send_config
 
 void uart_protocol_send_ok(const char *message){

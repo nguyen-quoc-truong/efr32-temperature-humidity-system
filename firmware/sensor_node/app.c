@@ -65,6 +65,7 @@ static void apply_configuration(void){ //Ap dung toan bo cau hinh hien tai cho t
   sl_sleeptimer_stop_timer(&sensor_timer); //Dung timer cu (neu chua chay thi ham chi tra ve loi, khong sao)
   sl_sleeptimer_start_periodic_timer_ms(&sensor_timer, configuration.period_milliseconds, sensor_timer_callback, NULL, 0, 0); //Chay timer voi chu ky hien tai
   ble_advertising_set_interval(configuration.advertising_interval_milliseconds); //Chua quang ba thi chi luu, dang quang ba thi doi ngay
+  ble_advertising_set_mode(configuration.advertising_mode); //Goi thuong hay ma hoa
   reset_filters(); //Bo loc theo so mau hien tai
   refresh_display(); //LCD hien cau hinh hien tai
 } //Het ham apply_configuration
@@ -213,6 +214,12 @@ static void handle_command(const uart_command_t *command){ //Thuc hien lenh PC g
       save_configuration(); //Luu vao flash
       uart_protocol_send_ok("DISPLAY");
       break;
+    case UART_COMMAND_SET_BLE: //SET BLE <PLAIN|SECURE>
+      configuration.advertising_mode = (advertising_mode_t)command->value; //uart_protocol da kiem tra ten hop le
+      ble_advertising_set_mode(configuration.advertising_mode); //Co hieu luc tu chu ky do tiep theo
+      save_configuration(); //Luu vao flash
+      uart_protocol_send_ok("BLE");
+      break;
     case UART_COMMAND_GET_CONFIG: //GET CONFIG
       uart_protocol_send_config(&configuration);
       break;
@@ -242,14 +249,15 @@ SL_WEAK void app_init(void){
     configuration = default_configuration; //Dung mac dinh
     uart_protocol_send_status("CONFIG DEFAULT");
   } //Het kiem tra doc cau hinh
-  sl_sleeptimer_delay_millisecond(AHT20_POWER_UP_MILLISECONDS); //Cho AHT20 on dinh sau khi cap nguon
-  try_initialize_aht20(); //Thu khoi tao AHT20, chua cam thi van chay tiep voi DHT22
   if ((advertising_crypto_init()==SL_STATUS_OK) && advertising_crypto_self_test()){ //Nap khoa va kiem tra ma hoa bang vector mau
     uart_protocol_send_status("CRYPTO SELF TEST PASSED");
   } else {
     uart_protocol_send_error("CRYPTO SELF TEST FAILED"); //Thuong do chua cai component CCM
   } //Het kiem tra ma hoa
-  apply_configuration(); //Bo loc, chu ky quang ba, timer, LCD theo cau hinh vua doc
+  ble_advertising_init(); //Doc bo dem bao mat tu flash
+  sl_sleeptimer_delay_millisecond(AHT20_POWER_UP_MILLISECONDS); //Cho AHT20 on dinh sau khi cap nguon
+  try_initialize_aht20(); //Thu khoi tao AHT20, chua cam thi van chay tiep voi DHT22
+  apply_configuration(); //Bo loc, chu ky quang ba, che do BLE, timer, LCD theo cau hinh vua doc
   uart_protocol_send_config(&configuration); //Bao cau hinh ban dau cho PC
 } //Het ham app_init
 

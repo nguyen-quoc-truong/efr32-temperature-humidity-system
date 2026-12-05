@@ -18,12 +18,18 @@ typedef enum{
   DISPLAY_MODE_HUMIDITY, //LCD chi hien do am
   DISPLAY_MODE_COUNT //So che do, dung de kiem tra gia tri hop le
 } display_mode_t; //Che do hien thi tren LCD
+typedef enum{
+  ADVERTISING_MODE_PLAIN, //Goi quang ba thuong, doc truc tiep duoc (Cau 1, app Android)
+  ADVERTISING_MODE_SECURE, //Goi quang ba nen va ma hoa AES-CCM (Cau 3, client node giai ma)
+  ADVERTISING_MODE_COUNT //So che do, dung de kiem tra gia tri hop le
+} advertising_mode_t; //Che do goi quang ba BLE
 typedef struct{
   uint32_t period_milliseconds; //Chu ky doc cam bien
   uint32_t advertising_interval_milliseconds; //Chu ky quang ba BLE
   uint32_t filter_window; //So mau loc trung binh
   sensor_mode_t sensor_mode; //Cam bien nao duoc do
   display_mode_t display_mode; //LCD hien dai luong nao
+  advertising_mode_t advertising_mode; //Goi quang ba thuong hay ma hoa
 } system_configuration_t; //Toan bo cau hinh PC co the doi
-#define SYSTEM_CONFIGURATION_DEFAULT {SENSOR_PERIOD_DEFAULT_MILLISECONDS, ADVERTISING_INTERVAL_DEFAULT_MILLISECONDS, FILTER_WINDOW_DEFAULT, SENSOR_MODE_ALL, DISPLAY_MODE_ALL} //Gia tri khoi tao cau hinh mac dinh
+#define SYSTEM_CONFIGURATION_DEFAULT {SENSOR_PERIOD_DEFAULT_MILLISECONDS, ADVERTISING_INTERVAL_DEFAULT_MILLISECONDS, FILTER_WINDOW_DEFAULT, SENSOR_MODE_ALL, DISPLAY_MODE_ALL, ADVERTISING_MODE_PLAIN} //Gia tri khoi tao cau hinh mac dinh
 #endif
