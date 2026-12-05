@@ -1,12 +1,17 @@
-#include <ctype.h> //Ham isdigit, isalnum, toupper
+#include <ctype.h> //Ham isdigit, isalnum, isxdigit, toupper
 #include <stdio.h> //Ham snprintf
 #include <stdlib.h> //Ham strtod
 #include <string.h> //Ham strncmp, strcmp, strchr, strlen
 #include "protocol.h" //Khai bao cac ham cua module nay
 
 #define FIELD_MAXIMUM_COUNT 8 //So truong toi da trong 1 dong, du cho DATA va CONFIG
-#define DATA_FIELD_COUNT 4 //DATA,<cam bien>,<nhiet do>,<do am>
+#define DATA_FIELD_COUNT 5 //DATA,<sequence>,<cam bien>,<nhiet do>,<do am>
+#define CONFIGURATION_FIELD_COUNT 6 //CONFIG,PERIOD=..,ADV=..,FILTER=..,SENSOR=..,DISPLAY=..
 #define NUMBER_MAXIMUM_DIGITS 12 //So chu so toi da cua 1 gia tri do, chong chuoi rac rat dai
+#define FIRMWARE_LINE_BUFFER_SIZE 48 //Bo dem dong lenh cua firmware, tinh ca khung va '\0'
+
+static const char *const SENSOR_MODE_NAMES[PROTOCOL_SENSOR_MODE_COUNT] = {"ALL", "DHT22", "AHT20"}; //Ten che do cam bien, cung thu tu enum va bang cua firmware
+static const char *const DISPLAY_MODE_NAMES[PROTOCOL_DISPLAY_MODE_COUNT] = {"ALL", "TEMPERATURE", "HUMIDITY"}; //Ten che do man hinh, cung thu tu enum va bang cua firmware
 
 void protocol_line_assembler_reset(protocol_line_assembler_t *assembler){ //Xoa trang thai bo ghep dong
   assembler->length = 0; //Chua co ky tu nao
@@ -41,6 +46,105 @@ bool protocol_line_assembler_add_character(protocol_line_assembler_t *assembler,
   assembler->length++; //Tang so ky tu da nhan
   return false; //Chua het dong
 } //Het ham protocol_line_assembler_add_character
+
+static uint8_t calculate_checksum_of_length(const char *text, size_t length){ //XOR length ky tu dau cua text
+  uint8_t checksum = 0; //Gia tri khoi dau
+  size_t index; //Chi so ky tu
+
+  for (index = 0; index<length; index++){ //Duyet tung ky tu noi dung
+    checksum ^= (uint8_t)text[index]; //XOR don vao
+  } //Het vong lap ky tu
+  return checksum; //Tra ket qua
+} //Het ham calculate_checksum_of_length
+
+uint8_t protocol_calculate_checksum(const char *payload){ //XOR tat ca ky tu noi dung
+  return calculate_checksum_of_length(payload, strlen(payload)); //Tinh tren ca chuoi
+} //Het ham protocol_calculate_checksum
+
+bool protocol_build_frame(const char *payload, char *buffer, size_t size){ //Tao "$<noi dung>*<XX>"
+  int written; //So ky tu snprintf ghi
+
+  written = snprintf(buffer, size, "%c%s%c%02X", PROTOCOL_FRAME_START, payload, PROTOCOL_FRAME_CHECKSUM_SEPARATOR, (unsigned int)protocol_calculate_checksum(payload)); //Vi du "$SET PERIOD 5000*2B", chu so hex HOA nhu firmware
+  return (written>0) && ((size_t)written<size); //Phai vua bo dem
+} //Het ham protocol_build_frame
+
+static uint8_t hex_digit_value(char character){ //Doi 1 chu so hex (hoa hoac thuong) sang 0 den 15, nguoi goi da kiem tra isxdigit
+  if (isdigit((unsigned char)character)){ //Chu so 0 den 9
+    return (uint8_t)(character - '0'); //Gia tri 0 den 9
+  } //Het truong hop chu so
+  return (uint8_t)(toupper((unsigned char)character) - 'A' + 10); //Chu A den F hoac a den f
+} //Het ham hex_digit_value
+
+static protocol_frame_result_t check_frame(const char *line, size_t *payload_length, uint8_t *received_checksum, uint8_t *calculated_checksum){ //Kiem tra khung giong remove_frame cua firmware, noi dung bat dau o line + 1
+  const char *separator; //Vi tri dau '*' dau tien
+
+  *payload_length = 0; //Mac dinh khong co noi dung
+  *received_checksum = 0; //Mac dinh chua doc
+  *calculated_checksum = 0; //Mac dinh chua tinh
+  if (line[0]!=PROTOCOL_FRAME_START){ //Khong bat dau bang '$'
+    return PROTOCOL_FRAME_NONE; //Dong khong co khung
+  } //Het kiem tra ky tu dau
+  separator = strchr(line, PROTOCOL_FRAME_CHECKSUM_SEPARATOR); //Tim dau '*' dau tien nhu firmware
+  if (separator==NULL){ //Khong co '*'
+    return PROTOCOL_FRAME_MISSING_SEPARATOR; //Sai khung
+  } //Het kiem tra dau '*'
+  if ((isxdigit((unsigned char)separator[1])==0) || (isxdigit((unsigned char)separator[2])==0) || (separator[3]!='\0')){ //Phai co dung 2 chu so hex roi het dong, isxdigit nhan ca chu thuong
+    return PROTOCOL_FRAME_BAD_CHECKSUM_FORMAT; //Sai khung
+  } //Het kiem tra 2 chu so hex
+  *payload_length = (size_t)(separator - line) - 1; //So ky tu giua '$' va '*'
+  *received_checksum = (uint8_t)((hex_digit_value(separator[1])<<4) | hex_digit_value(separator[2])); //Ghep 2 chu so hex
+  *calculated_checksum = calculate_checksum_of_length(line + 1, *payload_length); //Tinh lai tren noi dung
+  if (*received_checksum!=*calculated_checksum){ //Khac nhau
+    return PROTOCOL_FRAME_CHECKSUM_MISMATCH; //Dong bi hong tren duong truyen
+  } //Het so sanh checksum
+  return PROTOCOL_FRAME_VALID; //Khung dung
+} //Het ham check_frame
+
+protocol_frame_result_t protocol_remove_frame(const char *line, char *payload, size_t size){ //Kiem tra khung va lay noi dung
+  protocol_frame_result_t frame_result; //Ket qua kiem tra khung
+  size_t payload_length; //So ky tu noi dung
+  uint8_t received_checksum; //Checksum trong dong
+  uint8_t calculated_checksum; //Checksum tinh lai
+
+  frame_result = check_frame(line, &payload_length, &received_checksum, &calculated_checksum); //Kiem tra khung
+  if (frame_result==PROTOCOL_FRAME_NONE){ //Dong khong co khung
+    snprintf(payload, size, "%s", line); //Giu nguyen dong
+  } else if (frame_result==PROTOCOL_FRAME_VALID){ //Khung dung
+    snprintf(payload, size, "%.*s", (int)payload_length, line + 1); //Chep phan giua '$' va '*'
+  } else { //Khung sai
+    snprintf(payload, size, "%s", ""); //Khong co noi dung dung duoc
+  } //Het phan loai khung
+  return frame_result; //Tra ket qua
+} //Het ham protocol_remove_frame
+
+const char *protocol_frame_result_text(protocol_frame_result_t frame_result){ //Mo ta ngan ket qua kiem tra khung
+  switch (frame_result){ //Chon theo ket qua
+    case PROTOCOL_FRAME_VALID: //Khung dung
+      return "Frame valid"; //Khong loi
+    case PROTOCOL_FRAME_NONE: //Khong co khung
+      return "No frame"; //Dong khong co '$'
+    case PROTOCOL_FRAME_MISSING_SEPARATOR: //Thieu '*'
+      return "Missing '*' before checksum"; //Sai khung
+    case PROTOCOL_FRAME_BAD_CHECKSUM_FORMAT: //Sau '*' sai dinh dang
+      return "Checksum is not 2 hex digits at end of line"; //Sai khung
+    case PROTOCOL_FRAME_CHECKSUM_MISMATCH: //Sai checksum
+      return "Checksum mismatch"; //Dong bi hong
+    default: //Gia tri la
+      return "Unknown frame result"; //Khong xay ra
+  } //Het switch ket qua
+} //Het ham protocol_frame_result_text
+
+static bool find_name(const char *text, const char *const names[], size_t count, uint32_t *index){ //Tim text trong bang ten, tra ve vi tri, giong parse_name cua firmware
+  size_t position; //Vi tri dang so sanh
+
+  for (position = 0; position<count; position++){ //Duyet bang ten
+    if (strcmp(text, names[position])==0){ //Trung ten
+      *index = (uint32_t)position; //Vi tri chinh la gia tri enum
+      return true; //Tim thay
+    } //Het so sanh ten
+  } //Het vong lap bang ten
+  return false; //Ten la
+} //Het ham find_name
 
 static size_t split_fields(char *text, char *fields[], size_t maximum_count){ //Tach chuoi theo dau phay, sua truc tiep text, tra ve so truong
   size_t count = 0; //So truong da tach
@@ -106,28 +210,33 @@ static bool set_invalid_data(protocol_line_t *result, const char *reason){ //Dan
   return true; //Bao da nhan ra dong, nguoi goi xem type
 } //Het ham set_invalid_data
 
-static bool parse_data_line(char *fields[], size_t field_count, protocol_line_t *result){ //Phan tich DATA,<cam bien>,<nhiet do>,<do am>, pham vi gia tri do database kiem tra
+static bool parse_data_line(char *fields[], size_t field_count, protocol_line_t *result){ //Phan tich DATA,<sequence>,<cam bien>,<nhiet do>,<do am>, pham vi gia tri do database kiem tra
+  uint32_t sequence; //So thu tu chu ky do doc duoc
   double temperature; //Nhiet do doc duoc
   double humidity; //Do am doc duoc
 
   if (field_count>FIELD_MAXIMUM_COUNT){ //split_fields bao qua nhieu truong
-    return set_invalid_data(result, "Too many fields, expected 4"); //Sai cu phap
+    return set_invalid_data(result, "Too many fields, expected 5"); //Sai cu phap
   } //Het kiem tra qua nhieu truong
-  if (field_count!=DATA_FIELD_COUNT){ //Phai dung 4 truong
-    snprintf(result->message, sizeof(result->message), "Wrong field count %u, expected 4", (unsigned int)field_count); //Ghi so truong nhan duoc
+  if (field_count!=DATA_FIELD_COUNT){ //Phai dung 5 truong
+    snprintf(result->message, sizeof(result->message), "Wrong field count %u, expected 5", (unsigned int)field_count); //Ghi so truong nhan duoc
     result->type = PROTOCOL_LINE_INVALID_DATA; //Dong DATA sai
     return true; //Nguoi goi xem type
   } //Het kiem tra so truong
-  if (is_valid_sensor_name(fields[1])==false){ //Ten cam bien sai
+  if (protocol_parse_unsigned(fields[1], &sequence)==false){ //Sequence khong phai so nguyen khong dau 32 bit
+    return set_invalid_data(result, "Sequence is not a number"); //Sai cu phap
+  } //Het kiem tra sequence
+  if (is_valid_sensor_name(fields[2])==false){ //Ten cam bien sai
     return set_invalid_data(result, "Invalid sensor name"); //Sai cu phap
   } //Het kiem tra ten
-  if (parse_decimal(fields[2], &temperature)==false){ //Nhiet do khong phai so
+  if (parse_decimal(fields[3], &temperature)==false){ //Nhiet do khong phai so
     return set_invalid_data(result, "Temperature is not a number"); //Sai cu phap
   } //Het kiem tra nhiet do
-  if (parse_decimal(fields[3], &humidity)==false){ //Do am khong phai so
+  if (parse_decimal(fields[4], &humidity)==false){ //Do am khong phai so
     return set_invalid_data(result, "Humidity is not a number"); //Sai cu phap
   } //Het kiem tra do am
-  snprintf(result->measurement.sensor_name, sizeof(result->measurement.sensor_name), "%s", fields[1]); //Chep ten, da kiem tra do dai o tren
+  result->measurement.sequence = sequence; //Luu so thu tu chu ky
+  snprintf(result->measurement.sensor_name, sizeof(result->measurement.sensor_name), "%s", fields[2]); //Chep ten, da kiem tra do dai o tren
   result->measurement.temperature = temperature; //Luu nhiet do
   result->measurement.humidity = humidity; //Luu do am
   result->type = PROTOCOL_LINE_DATA; //Danh dau dong DATA
@@ -143,17 +252,28 @@ static bool parse_key_value(const char *field, const char *key, uint32_t *value)
   return protocol_parse_unsigned(field + key_length, value); //Doc so sau dau bang
 } //Het ham parse_key_value
 
-static bool parse_configuration_line(char *fields[], size_t field_count, protocol_line_t *result){ //Phan tich CONFIG,PERIOD=..,ADV=..,FILTER=..
+static bool parse_key_name(const char *field, const char *key, const char *const names[], size_t count, uint32_t *index){ //Doc truong dang KEY=<ten trong bang>
+  size_t key_length = strlen(key); //Do dai "KEY="
+
+  if (strncmp(field, key, key_length)!=0){ //Khong bat dau bang key
+    return false; //Khong phai truong nay
+  } //Het so sanh key
+  return find_name(field + key_length, names, count, index); //Tim ten sau dau bang
+} //Het ham parse_key_name
+
+static bool parse_configuration_line(char *fields[], size_t field_count, protocol_line_t *result){ //Phan tich CONFIG,PERIOD=..,ADV=..,FILTER=..,SENSOR=..,DISPLAY=..
   bool period_found = false; //Da gap PERIOD
   bool advertising_found = false; //Da gap ADV
   bool filter_found = false; //Da gap FILTER
+  bool sensor_found = false; //Da gap SENSOR
+  bool display_found = false; //Da gap DISPLAY
   size_t index; //Chi so truong
   uint32_t value; //Gia tri vua doc
 
-  if (field_count!=4){ //Phai dung 4 truong
+  if (field_count!=CONFIGURATION_FIELD_COUNT){ //Phai dung 6 truong
     return false; //Sai cu phap
   } //Het kiem tra so truong
-  for (index = 1; index<field_count; index++){ //Duyet 3 truong sau CONFIG, chap nhan moi thu tu
+  for (index = 1; index<field_count; index++){ //Duyet 5 truong sau CONFIG, chap nhan moi thu tu
     if ((period_found==false) && (parse_key_value(fields[index], "PERIOD=", &value))){ //Truong PERIOD
       result->configuration.period_milliseconds = value; //Luu chu ky doc
       period_found = true; //Danh dau da co
@@ -163,11 +283,17 @@ static bool parse_configuration_line(char *fields[], size_t field_count, protoco
     } else if ((filter_found==false) && (parse_key_value(fields[index], "FILTER=", &value))){ //Truong FILTER
       result->configuration.filter_window = value; //Luu so mau loc
       filter_found = true; //Danh dau da co
-    } else { //Truong la hoac bi lap
+    } else if ((sensor_found==false) && (parse_key_name(fields[index], "SENSOR=", SENSOR_MODE_NAMES, PROTOCOL_SENSOR_MODE_COUNT, &value))){ //Truong SENSOR
+      result->configuration.sensor_mode = (protocol_sensor_mode_t)value; //Luu che do cam bien
+      sensor_found = true; //Danh dau da co
+    } else if ((display_found==false) && (parse_key_name(fields[index], "DISPLAY=", DISPLAY_MODE_NAMES, PROTOCOL_DISPLAY_MODE_COUNT, &value))){ //Truong DISPLAY
+      result->configuration.display_mode = (protocol_display_mode_t)value; //Luu che do man hinh
+      display_found = true; //Danh dau da co
+    } else { //Truong la, ten che do la hoac bi lap
       return false; //Sai cu phap
     } //Het phan loai truong
   } //Het vong lap truong
-  result->type = PROTOCOL_LINE_CONFIGURATION; //Du 3 truong vi da duyet dung 3 truong khong lap
+  result->type = PROTOCOL_LINE_CONFIGURATION; //Du 5 truong vi da duyet dung 5 truong khong lap
   return true; //Phan tich thanh cong
 } //Het ham parse_configuration_line
 
@@ -185,6 +311,11 @@ static bool parse_message_line(const char *line, const char *prefix, protocol_li
 bool protocol_parse_line(const char *line, protocol_line_t *result){ //Phan tich 1 dong board gui len
   char copy[PROTOCOL_LINE_MAXIMUM_LENGTH + 1]; //Ban sao de cat truong ma khong sua chuoi goc
   char *fields[FIELD_MAXIMUM_COUNT]; //Con tro den tung truong
+  char *payload; //Noi dung giua '$' va '*', nam trong copy
+  protocol_frame_result_t frame_result; //Ket qua kiem tra khung
+  size_t payload_length; //So ky tu noi dung
+  uint8_t received_checksum; //Checksum trong dong
+  uint8_t calculated_checksum; //Checksum tinh lai
   size_t field_count; //So truong tach duoc
   size_t length; //Do dai dong
 
@@ -199,16 +330,32 @@ bool protocol_parse_line(const char *line, protocol_line_t *result){ //Phan tich
     length--; //Lui 1 ky tu
     copy[length] = '\0'; //Cat bot
   } //Het vong lap bo dau cach
-  if (parse_message_line(copy, "OK,", PROTOCOL_LINE_OK, result)){ //Dong OK
+  frame_result = check_frame(copy, &payload_length, &received_checksum, &calculated_checksum); //Kiem tra khung $<noi dung>*<XX>
+  if (frame_result==PROTOCOL_FRAME_NONE){ //Dong khong co khung, vi du "Sensor node started"
+    return false; //Chi hien trong log tho, khong phan tich
+  } //Het kiem tra khong co khung
+  if (frame_result==PROTOCOL_FRAME_CHECKSUM_MISMATCH){ //Sai checksum
+    snprintf(result->message, sizeof(result->message), "Checksum %02X, calculated %02X", (unsigned int)received_checksum, (unsigned int)calculated_checksum); //Ghi ca 2 gia tri de de do loi
+    result->type = PROTOCOL_LINE_CHECKSUM_ERROR; //Dong hong, nguoi goi dem va luu
+    return true; //Bao da nhan ra dong
+  } //Het kiem tra sai checksum
+  if (frame_result!=PROTOCOL_FRAME_VALID){ //Thieu '*' hoac sau '*' khong phai 2 chu so hex
+    snprintf(result->message, sizeof(result->message), "%s", protocol_frame_result_text(frame_result)); //Ly do sai khung
+    result->type = PROTOCOL_LINE_CHECKSUM_ERROR; //Khong kiem duoc checksum, coi nhu sai checksum giong firmware
+    return true; //Bao da nhan ra dong
+  } //Het kiem tra sai khung
+  payload = copy + 1; //Bo dau '$'
+  payload[payload_length] = '\0'; //Cat tai dau '*'
+  if (parse_message_line(payload, "OK,", PROTOCOL_LINE_OK, result)){ //Dong OK
     return true; //Xong
   } //Het kiem tra OK
-  if (parse_message_line(copy, "ERROR,", PROTOCOL_LINE_ERROR, result)){ //Dong ERROR
+  if (parse_message_line(payload, "ERROR,", PROTOCOL_LINE_ERROR, result)){ //Dong ERROR
     return true; //Xong
   } //Het kiem tra ERROR
-  if (parse_message_line(copy, "STATUS,", PROTOCOL_LINE_STATUS, result)){ //Dong STATUS
+  if (parse_message_line(payload, "STATUS,", PROTOCOL_LINE_STATUS, result)){ //Dong STATUS
     return true; //Xong
   } //Het kiem tra STATUS
-  field_count = split_fields(copy, fields, FIELD_MAXIMUM_COUNT); //Tach truong theo dau phay, fields[0] luon co nghia
+  field_count = split_fields(payload, fields, FIELD_MAXIMUM_COUNT); //Tach truong theo dau phay, fields[0] luon co nghia
   if (strcmp(fields[0], "DATA")==0){ //Dong du lieu do, ke ca khi qua nhieu truong
     return parse_data_line(fields, field_count, result); //Phan tich DATA
   } //Het kiem tra DATA
@@ -218,7 +365,7 @@ bool protocol_parse_line(const char *line, protocol_line_t *result){ //Phan tich
   if (strcmp(fields[0], "CONFIG")==0){ //Dong cau hinh
     return parse_configuration_line(fields, field_count, result); //Phan tich CONFIG
   } //Het kiem tra CONFIG
-  return false; //Dong khac, chi hien trong log
+  return false; //Dong co khung nhung loai la, chi hien trong log
 } //Het ham protocol_parse_line
 
 typedef struct{ //1 mau su kien cam bien
@@ -353,6 +500,60 @@ bool protocol_build_set_command(protocol_parameter_t parameter, uint32_t value, 
   return (written>0) && ((size_t)written<size); //Phai vua bo dem
 } //Het ham protocol_build_set_command
 
+const char *protocol_sensor_mode_name(protocol_sensor_mode_t mode){ //Ten che do cam bien
+  if ((unsigned int)mode>=PROTOCOL_SENSOR_MODE_COUNT){ //Gia tri ngoai bang
+    return "UNKNOWN"; //Khong dung toi
+  } //Het kiem tra pham vi
+  return SENSOR_MODE_NAMES[mode]; //Tra ten trong bang
+} //Het ham protocol_sensor_mode_name
+
+const char *protocol_display_mode_name(protocol_display_mode_t mode){ //Ten che do man hinh
+  if ((unsigned int)mode>=PROTOCOL_DISPLAY_MODE_COUNT){ //Gia tri ngoai bang
+    return "UNKNOWN"; //Khong dung toi
+  } //Het kiem tra pham vi
+  return DISPLAY_MODE_NAMES[mode]; //Tra ten trong bang
+} //Het ham protocol_display_mode_name
+
+bool protocol_parse_sensor_mode(const char *text, protocol_sensor_mode_t *mode){ //Doi ten sang che do cam bien
+  uint32_t index; //Vi tri trong bang ten
+
+  if (find_name(text, SENSOR_MODE_NAMES, PROTOCOL_SENSOR_MODE_COUNT, &index)==false){ //Ten la
+    return false; //Sai
+  } //Het kiem tra ten
+  *mode = (protocol_sensor_mode_t)index; //Vi tri chinh la gia tri enum
+  return true; //Thanh cong
+} //Het ham protocol_parse_sensor_mode
+
+bool protocol_parse_display_mode(const char *text, protocol_display_mode_t *mode){ //Doi ten sang che do man hinh
+  uint32_t index; //Vi tri trong bang ten
+
+  if (find_name(text, DISPLAY_MODE_NAMES, PROTOCOL_DISPLAY_MODE_COUNT, &index)==false){ //Ten la
+    return false; //Sai
+  } //Het kiem tra ten
+  *mode = (protocol_display_mode_t)index; //Vi tri chinh la gia tri enum
+  return true; //Thanh cong
+} //Het ham protocol_parse_display_mode
+
+bool protocol_build_sensor_command(protocol_sensor_mode_t mode, char *buffer, size_t size){ //Tao lenh SET SENSOR
+  int written; //So ky tu snprintf ghi
+
+  if ((unsigned int)mode>=PROTOCOL_SENSOR_MODE_COUNT){ //Che do sai
+    return false; //Khong tao lenh
+  } //Het kiem tra che do
+  written = snprintf(buffer, size, "SET SENSOR %s", SENSOR_MODE_NAMES[mode]); //Vi du "SET SENSOR DHT22"
+  return (written>0) && ((size_t)written<size); //Phai vua bo dem
+} //Het ham protocol_build_sensor_command
+
+bool protocol_build_display_command(protocol_display_mode_t mode, char *buffer, size_t size){ //Tao lenh SET DISPLAY
+  int written; //So ky tu snprintf ghi
+
+  if ((unsigned int)mode>=PROTOCOL_DISPLAY_MODE_COUNT){ //Che do sai
+    return false; //Khong tao lenh
+  } //Het kiem tra che do
+  written = snprintf(buffer, size, "SET DISPLAY %s", DISPLAY_MODE_NAMES[mode]); //Vi du "SET DISPLAY TEMPERATURE"
+  return (written>0) && ((size_t)written<size); //Phai vua bo dem
+} //Het ham protocol_build_display_command
+
 static bool parse_command_number(const char *text, uint32_t *value){ //Doc so trong lenh, so qua lon thanh UINT32_MAX nhu strtoul cua firmware
   const char *cursor = text; //Ky tu dang kiem tra
 
@@ -373,13 +574,20 @@ static bool parse_command_number(const char *text, uint32_t *value){ //Doc so tr
 } //Het ham parse_command_number
 
 bool protocol_parse_command(const char *line, protocol_command_t *command){ //Phan tich lenh nhu firmware uart_protocol.c
-  char upper[PROTOCOL_COMMAND_MAXIMUM_LENGTH]; //Lenh da doi chu hoa, cung kich thuoc bo dem firmware
+  char received[FIRMWARE_LINE_BUFFER_SIZE]; //Dong nhan duoc, cat o 47 ky tu nhu bo dem firmware
+  char payload[FIRMWARE_LINE_BUFFER_SIZE]; //Noi dung sau khi bo khung
+  char upper[FIRMWARE_LINE_BUFFER_SIZE]; //Noi dung da doi chu hoa
   size_t length = 0; //So ky tu da chep
 
   command->type = PROTOCOL_COMMAND_UNKNOWN; //Mac dinh la lenh sai
   command->value = 0; //Chua co gia tri
-  while ((line[length]!='\0') && (length<sizeof(upper) - 1)){ //Chep toi da 31 ky tu nhu firmware
-    upper[length] = (char)toupper((unsigned char)line[length]); //Doi chu hoa de "set adv 500" van dung
+  snprintf(received, sizeof(received), "%s", line); //Firmware bo ky tu vuot bo dem
+  if ((protocol_remove_frame(received, payload, sizeof(payload))!=PROTOCOL_FRAME_VALID) && (received[0]==PROTOCOL_FRAME_START)){ //Co khung nhung sai checksum hoac sai khung
+    command->type = PROTOCOL_COMMAND_CHECKSUM_ERROR; //Board tra ERROR,CHECKSUM
+    return false; //Khong phai lenh dung duoc
+  } //Het kiem tra khung
+  while (payload[length]!='\0'){ //Doi chu hoa sau khi da kiem checksum, giong firmware
+    upper[length] = (char)toupper((unsigned char)payload[length]); //Doi chu hoa de "set adv 500" van dung
     length++; //Sang ky tu sau
   } //Het vong lap chep
   upper[length] = '\0'; //Ket thuc chuoi
@@ -389,6 +597,10 @@ bool protocol_parse_command(const char *line, protocol_command_t *command){ //Ph
     command->type = PROTOCOL_COMMAND_SET_ADVERTISING; //Lenh doi chu ky quang ba
   } else if ((strncmp(upper, "SET FILTER ", 11)==0) && (parse_command_number(upper + 11, &command->value))){ //11 = do dai "SET FILTER "
     command->type = PROTOCOL_COMMAND_SET_FILTER; //Lenh doi so mau loc
+  } else if ((strncmp(upper, "SET SENSOR ", 11)==0) && (find_name(upper + 11, SENSOR_MODE_NAMES, PROTOCOL_SENSOR_MODE_COUNT, &command->value))){ //11 = do dai "SET SENSOR "
+    command->type = PROTOCOL_COMMAND_SET_SENSOR; //Lenh chon cam bien
+  } else if ((strncmp(upper, "SET DISPLAY ", 12)==0) && (find_name(upper + 12, DISPLAY_MODE_NAMES, PROTOCOL_DISPLAY_MODE_COUNT, &command->value))){ //12 = do dai "SET DISPLAY "
+    command->type = PROTOCOL_COMMAND_SET_DISPLAY; //Lenh chon noi dung LCD
   } else if (strcmp(upper, PROTOCOL_GET_CONFIGURATION_TEXT)==0){ //Lenh hoi cau hinh
     command->type = PROTOCOL_COMMAND_GET_CONFIGURATION; //Lenh GET CONFIG
   } //Het phan loai lenh

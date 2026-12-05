@@ -12,6 +12,6 @@ void simulation_stop(void); //Tat mo phong va huy timer
 bool simulation_is_running(void); //true neu dang mo phong
 bool simulation_handles_timer(UINT_PTR timer_identifier); //true neu timer thuoc bo mo phong
 void simulation_handle_timer(UINT_PTR timer_identifier); //Goi khi WM_TIMER cua TIMER_SIMULATION hoac TIMER_SIMULATION_SECOND_SENSOR
-void simulation_handle_command(const char *command); //Tra loi lenh SET, GET giong firmware
+void simulation_handle_command(const char *command); //Nhan lenh co khung $..*XX (hoac khong khung), tra loi SET, GET giong firmware, thinh thoang gia lap lenh hong hoac bi mat
 
 #endif //Het SIMULATION_H

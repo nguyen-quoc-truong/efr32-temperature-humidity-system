@@ -40,7 +40,7 @@ static const char *const CREATE_TABLES_SQL = //Tao bang chua co, DB moi co san c
   "sensor TEXT NOT NULL, " //Ten cam bien
   "temperature REAL NOT NULL, " //Nhiet do
   "humidity REAL NOT NULL, " //Do am
-  "sequence INTEGER);" //So thu tu goi tin, firmware hien chua gui nen de NULL
+  "sequence INTEGER);" //So thu tu chu ky do lay tu dong DATA, ban ghi cua phien ban cu la NULL
   "CREATE TABLE IF NOT EXISTS events (" //Bang su kien
   "id INTEGER PRIMARY KEY AUTOINCREMENT, " //Khoa chinh tu tang
   "timestamp TEXT NOT NULL, " //Thoi diem
@@ -226,7 +226,7 @@ bool database_open(const char *path){ //Mo DB, nang cap schema va chuan bi cau l
     database_close(); //Dong DB, last_error da co noi dung
     return false; //That bai
   } //Het kiem tra nang cap
-  if (sqlite3_prepare_v2(database, "INSERT OR IGNORE INTO measurements (timestamp, sensor, temperature, humidity, sequence) VALUES (?1, ?2, ?3, ?4, NULL);", -1, &insert_measurement_statement, NULL)!=SQLITE_OK){ //Trung (sensor, timestamp) thi bo qua, khong bao loi
+  if (sqlite3_prepare_v2(database, "INSERT OR IGNORE INTO measurements (timestamp, sensor, temperature, humidity, sequence) VALUES (?1, ?2, ?3, ?4, ?5);", -1, &insert_measurement_statement, NULL)!=SQLITE_OK){ //Trung (sensor, timestamp) thi bo qua, khong bao loi
     set_error("Cannot prepare insert measurement"); //Ghi loi
     database_close(); //Dong DB
     return false; //That bai
@@ -280,14 +280,14 @@ bool database_validate_measurement(double temperature, double humidity, char *re
   return true; //Hop le
 } //Het ham database_validate_measurement
 
-database_insert_result_t database_insert_measurement(const char *timestamp, const char *sensor, double temperature, double humidity){ //Them 1 ban ghi do, trung thi bo qua
+database_insert_result_t database_insert_measurement(const char *timestamp, const char *sensor, double temperature, double humidity, uint32_t sequence){ //Them 1 ban ghi do, trung thi bo qua
   database_insert_result_t result = DATABASE_INSERT_FAILED; //Ket qua, mac dinh loi
   bool success; //Gan tham so va chay thanh cong
 
   if ((check_open()==false) || (insert_measurement_statement==NULL)){ //DB chua san sang
     return DATABASE_INSERT_FAILED; //That bai
   } //Het kiem tra DB
-  success = (sqlite3_bind_text(insert_measurement_statement, 1, timestamp, -1, SQLITE_TRANSIENT)==SQLITE_OK) && (sqlite3_bind_text(insert_measurement_statement, 2, sensor, -1, SQLITE_TRANSIENT)==SQLITE_OK) && (sqlite3_bind_double(insert_measurement_statement, 3, temperature)==SQLITE_OK) && (sqlite3_bind_double(insert_measurement_statement, 4, humidity)==SQLITE_OK) && (sqlite3_step(insert_measurement_statement)==SQLITE_DONE); //Gan 4 tham so roi chay, dung lai o buoc loi dau tien
+  success = (sqlite3_bind_text(insert_measurement_statement, 1, timestamp, -1, SQLITE_TRANSIENT)==SQLITE_OK) && (sqlite3_bind_text(insert_measurement_statement, 2, sensor, -1, SQLITE_TRANSIENT)==SQLITE_OK) && (sqlite3_bind_double(insert_measurement_statement, 3, temperature)==SQLITE_OK) && (sqlite3_bind_double(insert_measurement_statement, 4, humidity)==SQLITE_OK) && (sqlite3_bind_int64(insert_measurement_statement, 5, (sqlite3_int64)sequence)==SQLITE_OK) && (sqlite3_step(insert_measurement_statement)==SQLITE_DONE); //Gan 5 tham so roi chay, dung lai o buoc loi dau tien
   if (success==false){ //Co buoc loi
     set_error("Insert measurement failed"); //Ghi loi truoc khi reset
   } else if (sqlite3_changes(database)==0){ //INSERT OR IGNORE khong them dong nao vi trung chi muc UNIQUE

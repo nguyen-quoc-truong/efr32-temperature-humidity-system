@@ -15,7 +15,7 @@
 #define WINDOW_WIDTH 1260 //Chieu rong cua so ban dau, don vi 96 DPI
 #define WINDOW_HEIGHT 820 //Chieu cao cua so ban dau
 #define WINDOW_MINIMUM_WIDTH 1160 //Chieu rong nho nhat de cac control khong de len nhau
-#define WINDOW_MINIMUM_HEIGHT 720 //Chieu cao nho nhat
+#define WINDOW_MINIMUM_HEIGHT 760 //Chieu cao nho nhat, khung log van con khoang 8 dong
 #define BASE_DPI 96 //Toa do trong code tinh theo 96 DPI roi nhan ti le
 #define MARGIN 8 //Le ngoai
 #define LEFT_COLUMN_WIDTH 400 //Chieu rong cot trai, du cho bang cam bien 5 cot
@@ -30,17 +30,24 @@
 #define SENSOR_STALE_PERIODS 3 //Qua 3 chu ky do khong co du lieu thi hien "No data"
 #define SENSOR_STATE_CHECK_MILLISECONDS 1000 //Moi giay kiem tra cam bien con du lieu khong
 #define BOARD_GROUP_TOP (MEASUREMENT_GROUP_TOP + MEASUREMENT_GROUP_HEIGHT + 6) //Dinh khung Board configuration
-#define CONFIGURE_GROUP_TOP (BOARD_GROUP_TOP + 94) //Dinh khung Configure board
-#define LOG_GROUP_TOP (CONFIGURE_GROUP_TOP + 152) //Dinh khung log tho
+#define BOARD_GROUP_HEIGHT 128 //5 dong: Period, Advertising, Filter, Sensor mode, Display mode
+#define CONFIGURE_GROUP_TOP (BOARD_GROUP_TOP + BOARD_GROUP_HEIGHT + 6) //Dinh khung Configure board
+#define CONFIGURE_GROUP_HEIGHT 206 //3 dong o nhap, 2 dong ComboBox va nut Get config
+#define LOG_GROUP_TOP (CONFIGURE_GROUP_TOP + CONFIGURE_GROUP_HEIGHT + 6) //Dinh khung log tho
 #define STATISTICS_TOP 74 //Dinh khung thong ke va khung so sanh
-#define STATISTICS_HEIGHT 78 //Chieu cao khung thong ke
+#define STATISTICS_HEIGHT 96 //Chieu cao khung thong ke, 4 dong
 #define STATISTICS_ROW_HEIGHT 18 //Chieu cao 1 dong thong ke
 #define STATISTICS_GAP 8 //Khoang cach giua khung thong ke va khung so sanh
-#define CHART_TOP 158 //Dinh do thi
+#define CHART_TOP 176 //Dinh do thi, ngay duoi khung thong ke
 #define CHART_HEIGHT_PERCENT 55 //Do thi chiem 55% phan con lai, bang lich su chiem phan duoi
 #define TABLE_SELECTOR_HEIGHT 24 //Hang nut chon bang Measurements hoac Rejected lines
 #define REJECTED_MAXIMUM_ROWS 100 //So dong bi loai moi nhat hien trong bang Rejected lines
 #define RECONNECT_INTERVAL_MILLISECONDS 2000 //Mat ket noi thi 2 s thu mo lai cong 1 lan
+#define COMMAND_RESPONSE_TIMEOUT_MILLISECONDS 1000 //Qua 1 s khong co OK hoac ERROR thi bao "No response"
+#define COMMAND_MAXIMUM_RETRIES 2 //Board bao ERROR,CHECKSUM thi gui lai lenh toi da 2 lan
+#define CHECKSUM_REJECTED_REASON "checksum" //Ly do luu vao rejected_measurements khi dong sai checksum
+#define BOARD_CHECKSUM_ERROR_TEXT "CHECKSUM" //Noi dung dong ERROR,CHECKSUM board gui khi nhan lenh sai checksum
+#define SEQUENCE_TRACKER_COUNT 8 //So cam bien toi da duoc theo doi sequence
 #define DEFAULT_PERIOD_MILLISECONDS 2000 //Chu ky do mac dinh khi chua nhan CONFIG
 #define COMPARISON_FIRST_SENSOR "DHT22" //Cam bien 1 trong khung so sanh, chenh lech = cam bien 1 tru cam bien 2
 #define COMPARISON_SECOND_SENSOR "AHT20" //Cam bien 2 trong khung so sanh
@@ -121,6 +128,8 @@ static sensor_row_t sensor_rows[SENSOR_ROW_COUNT]; //Cac dong khung Latest measu
 static HWND value_period = NULL; //PERIOD hien tai cua board
 static HWND value_advertising = NULL; //ADV hien tai cua board
 static HWND value_filter = NULL; //FILTER hien tai cua board
+static HWND value_sensor_mode = NULL; //SENSOR hien tai cua board
+static HWND value_display_mode = NULL; //DISPLAY hien tai cua board
 static HWND edit_period = NULL; //O nhap chu ky doc
 static HWND edit_advertising = NULL; //O nhap chu ky quang ba
 static HWND edit_filter = NULL; //O nhap so mau loc
@@ -128,6 +137,10 @@ static HWND button_set_period = NULL; //Nut Set chu ky doc
 static HWND button_set_advertising = NULL; //Nut Set chu ky quang ba
 static HWND button_set_filter = NULL; //Nut Set so mau loc
 static HWND button_get_configuration = NULL; //Nut Get config
+static HWND combo_sensor_mode = NULL; //Chon cam bien board doc: All, DHT22, AHT20
+static HWND combo_display_mode = NULL; //Chon noi dung LCD: All, Temperature, Humidity
+static HWND button_set_sensor_mode = NULL; //Nut Set cam bien
+static HWND button_set_display_mode = NULL; //Nut Set man hinh LCD
 static HWND group_log = NULL; //Khung log tho
 static HWND edit_log = NULL; //O log tho
 static HWND combo_range = NULL; //Chon khoang thoi gian
@@ -138,6 +151,7 @@ static HWND group_statistics = NULL; //Khung thong ke
 static HWND value_statistics_samples = NULL; //Dong so mau
 static HWND value_statistics_temperature = NULL; //Dong thong ke nhiet do
 static HWND value_statistics_humidity = NULL; //Dong thong ke do am
+static HWND value_statistics_session = NULL; //Dong so dong mat va so dong sai checksum tu luc mo ung dung
 static HWND group_comparison = NULL; //Khung so sanh 2 cam bien
 static HWND value_comparison_pairs = NULL; //Dong so cap ghep duoc
 static HWND value_comparison_temperature = NULL; //Dong chenh lech nhiet do
@@ -162,6 +176,19 @@ static database_measurement_t history_rows[HISTORY_MAXIMUM_ROWS]; //Ket qua truy
 static database_rejected_t rejected_rows[REJECTED_MAXIMUM_ROWS]; //Ket qua truy van dong bi loai
 static int history_row_count = 0; //So dong trong history_rows
 static chart_point_t chart_points[HISTORY_MAXIMUM_ROWS]; //Bo dem dung chung de dua du lieu vao do thi
+static char pending_command[PROTOCOL_COMMAND_MAXIMUM_LENGTH] = ""; //Lenh vua gui dang cho OK hoac ERROR (chua co khung), rong la khong cho
+static int pending_retry_count = 0; //So lan da gui lai lenh dang cho vi board bao ERROR,CHECKSUM
+
+typedef struct{ //Theo doi sequence cua 1 cam bien de phat hien mat dong
+  bool used; //Da nhan it nhat 1 dong DATA cua cam bien
+  char name[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien da kem tien to mo phong
+  uint32_t last_sequence; //Sequence cua dong DATA gan nhat
+} sequence_tracker_t; //Trang thai sequence 1 cam bien
+
+static sequence_tracker_t sequence_trackers[SEQUENCE_TRACKER_COUNT]; //Sequence gan nhat cua tung cam bien
+static long long lost_line_count = 0; //Tong so dong DATA bi mat (sequence nhay qua) tu luc mo ung dung
+static long long checksum_error_count = 0; //Tong so dong sai checksum tu luc mo ung dung
+static protocol_sensor_mode_t known_sensor_mode = PROTOCOL_SENSOR_MODE_COUNT; //SENSOR trong CONFIG gan nhat, COUNT la chua biet
 
 static int scale(int value){ //Doi toa do 96 DPI sang DPI that
   return MulDiv(value, screen_dpi, BASE_DPI); //Nhan ti le co lam tron
@@ -385,19 +412,23 @@ static void create_measurement_controls(void){ //Khung Latest measurement dang b
       SetWindowText(sensor_rows[row].cells[column], ""); //Dong chua dung thi de trong
     } //Het vong lap o
   } //Het vong lap dong
-  create_group("Board configuration", MARGIN, BOARD_GROUP_TOP, LEFT_COLUMN_WIDTH, 88); //Khung cau hinh hien tai
+  create_group("Board configuration", MARGIN, BOARD_GROUP_TOP, LEFT_COLUMN_WIDTH, BOARD_GROUP_HEIGHT); //Khung cau hinh hien tai
   create_label("Period:", 20, BOARD_GROUP_TOP + 20, 100); //Nhan chu ky doc
   value_period = create_value(124, BOARD_GROUP_TOP + 20, 276); //Gia tri chu ky doc
   create_label("Advertising:", 20, BOARD_GROUP_TOP + 40, 100); //Nhan chu ky quang ba
   value_advertising = create_value(124, BOARD_GROUP_TOP + 40, 276); //Gia tri chu ky quang ba
   create_label("Filter window:", 20, BOARD_GROUP_TOP + 60, 100); //Nhan so mau loc
   value_filter = create_value(124, BOARD_GROUP_TOP + 60, 276); //Gia tri so mau loc
+  create_label("Sensor mode:", 20, BOARD_GROUP_TOP + 80, 100); //Nhan cam bien dang doc
+  value_sensor_mode = create_value(124, BOARD_GROUP_TOP + 80, 276); //Gia tri SENSOR
+  create_label("Display mode:", 20, BOARD_GROUP_TOP + 100, 100); //Nhan noi dung LCD
+  value_display_mode = create_value(124, BOARD_GROUP_TOP + 100, 276); //Gia tri DISPLAY
 } //Het ham create_measurement_controls
 
 static void create_configuration_controls(void){ //Khung Configure board
   char range_text[VALUE_TEXT_LENGTH]; //Chuoi ghi chu pham vi
 
-  create_group("Configure board", MARGIN, CONFIGURE_GROUP_TOP, LEFT_COLUMN_WIDTH, 146); //Khung cau hinh
+  create_group("Configure board", MARGIN, CONFIGURE_GROUP_TOP, LEFT_COLUMN_WIDTH, CONFIGURE_GROUP_HEIGHT); //Khung cau hinh
   create_label("Period (ms):", 20, CONFIGURE_GROUP_TOP + 25, 108); //Nhan
   edit_period = create_number_edit(130, CONFIGURE_GROUP_TOP + 22, CONTROL_EDIT_PERIOD); //O nhap
   button_set_period = create_button("Set", 206, CONFIGURE_GROUP_TOP + 21, 48, 25, CONTROL_BUTTON_SET_PERIOD); //Nut gui
@@ -413,7 +444,19 @@ static void create_configuration_controls(void){ //Khung Configure board
   button_set_filter = create_button("Set", 206, CONFIGURE_GROUP_TOP + 81, 48, 25, CONTROL_BUTTON_SET_FILTER); //Nut gui
   snprintf(range_text, sizeof(range_text), "%u - %u (1 = off)", PROTOCOL_FILTER_MINIMUM, PROTOCOL_FILTER_MAXIMUM); //Pham vi so mau loc
   create_label(range_text, 262, CONFIGURE_GROUP_TOP + 85, 130); //Ghi chu pham vi
-  button_get_configuration = create_button("Get config", 20, CONFIGURE_GROUP_TOP + 112, 110, 26, CONTROL_BUTTON_GET_CONFIGURATION); //Nut hoi cau hinh
+  create_label("Sensors:", 20, CONFIGURE_GROUP_TOP + 115, 108); //Nhan
+  combo_sensor_mode = create_combo(130, CONFIGURE_GROUP_TOP + 112, 120, CONTROL_COMBO_SENSOR_MODE); //Chon cam bien, chua chon cho den khi nhan CONFIG
+  SendMessage(combo_sensor_mode, CB_ADDSTRING, 0, (LPARAM)"All"); //Vi tri 0 la PROTOCOL_SENSOR_MODE_ALL
+  SendMessage(combo_sensor_mode, CB_ADDSTRING, 0, (LPARAM)"DHT22"); //Vi tri 1 la PROTOCOL_SENSOR_MODE_DHT22
+  SendMessage(combo_sensor_mode, CB_ADDSTRING, 0, (LPARAM)"AHT20"); //Vi tri 2 la PROTOCOL_SENSOR_MODE_AHT20
+  button_set_sensor_mode = create_button("Set", 256, CONFIGURE_GROUP_TOP + 111, 48, 25, CONTROL_BUTTON_SET_SENSOR_MODE); //Nut gui SET SENSOR
+  create_label("LCD display:", 20, CONFIGURE_GROUP_TOP + 145, 108); //Nhan
+  combo_display_mode = create_combo(130, CONFIGURE_GROUP_TOP + 142, 120, CONTROL_COMBO_DISPLAY_MODE); //Chon noi dung LCD
+  SendMessage(combo_display_mode, CB_ADDSTRING, 0, (LPARAM)"All"); //Vi tri 0 la PROTOCOL_DISPLAY_MODE_ALL
+  SendMessage(combo_display_mode, CB_ADDSTRING, 0, (LPARAM)"Temperature"); //Vi tri 1 la PROTOCOL_DISPLAY_MODE_TEMPERATURE
+  SendMessage(combo_display_mode, CB_ADDSTRING, 0, (LPARAM)"Humidity"); //Vi tri 2 la PROTOCOL_DISPLAY_MODE_HUMIDITY
+  button_set_display_mode = create_button("Set", 256, CONFIGURE_GROUP_TOP + 141, 48, 25, CONTROL_BUTTON_SET_DISPLAY_MODE); //Nut gui SET DISPLAY
+  button_get_configuration = create_button("Get config", 20, CONFIGURE_GROUP_TOP + 172, 110, 26, CONTROL_BUTTON_GET_CONFIGURATION); //Nut hoi cau hinh
   group_log = create_group("Raw log", MARGIN, LOG_GROUP_TOP, LEFT_COLUMN_WIDTH, 200); //Khung log, kich thuoc that dat trong WM_SIZE
   edit_log = create_control(WS_EX_CLIENTEDGE, "EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, MARGIN + 8, LOG_GROUP_TOP + 20, LEFT_COLUMN_WIDTH - 16, 170, CONTROL_EDIT_LOG, font_log); //Khong co ES_AUTOHSCROLL va WS_HSCROLL nen dong dai tu xuong dong, khong co thanh cuon ngang
   if (edit_log!=NULL){ //Tao thanh cong
@@ -442,6 +485,7 @@ static void create_history_controls(void){ //Cot phai: bo loc, thong ke, do thi,
   value_statistics_samples = create_value(RIGHT_COLUMN_LEFT + 12, STATISTICS_TOP + 18, 380); //Dong so mau, so dong bi loai, so ban ghi trung
   value_statistics_temperature = create_value(RIGHT_COLUMN_LEFT + 12, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT, 380); //Dong nhiet do
   value_statistics_humidity = create_value(RIGHT_COLUMN_LEFT + 12, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2, 380); //Dong do am
+  value_statistics_session = create_value(RIGHT_COLUMN_LEFT + 12, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*3, 380); //Dong mat dong va sai checksum
   group_comparison = create_group("Sensor comparison (" COMPARISON_FIRST_SENSOR " - " COMPARISON_SECOND_SENSOR ")", RIGHT_COLUMN_LEFT + 410, STATISTICS_TOP, 400, STATISTICS_HEIGHT); //Khung so sanh canh khung thong ke
   value_comparison_pairs = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18, 380); //Dong so cap
   value_comparison_temperature = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT, 380); //Dong chenh lech nhiet do
@@ -514,6 +558,7 @@ static void layout_controls(int client_width, int client_height){ //Bo tri lai c
   MoveWindow(value_statistics_samples, right_left + scale(12), scale(STATISTICS_TOP + 18), statistics_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong so mau
   MoveWindow(value_statistics_temperature, right_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT), statistics_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong nhiet do
   MoveWindow(value_statistics_humidity, right_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2), statistics_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong do am
+  MoveWindow(value_statistics_session, right_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*3), statistics_width - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong mat dong va sai checksum
   MoveWindow(group_comparison, comparison_left, scale(STATISTICS_TOP), right_left + right_width - comparison_left, scale(STATISTICS_HEIGHT), TRUE); //Khung so sanh keo den bien phai
   MoveWindow(value_comparison_pairs, comparison_left + scale(12), scale(STATISTICS_TOP + 18), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong so cap
   MoveWindow(value_comparison_temperature, comparison_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong chenh lech nhiet do
@@ -873,6 +918,8 @@ static void refresh_statistics(void){ //Tinh lai thong ke va so sanh bang SQL ch
   } //Het kiem tra truy van
   set_statistics_text(value_statistics_temperature, "Temperature", chart_celsius_unit(), statistics.sample_count, statistics.temperature_minimum, statistics.temperature_average, statistics.temperature_maximum); //Dong nhiet do
   set_statistics_text(value_statistics_humidity, "Humidity", "%", statistics.sample_count, statistics.humidity_minimum, statistics.humidity_average, statistics.humidity_maximum); //Dong do am
+  snprintf(text, sizeof(text), "Lost lines: %lld    Checksum errors: %lld    (since start)", lost_line_count, checksum_error_count); //Dem theo phien, khong phu thuoc khoang thoi gian
+  SetWindowText(value_statistics_session, text); //Cap nhat
   refresh_comparison(); //Khung so sanh cung khoang
 } //Het ham refresh_statistics
 
@@ -1083,6 +1130,8 @@ static void update_connection_controls(void){ //Bat tat control theo trang thai 
   EnableWindow(button_set_advertising, can_send); //Nut Set
   EnableWindow(button_set_filter, can_send); //Nut Set
   EnableWindow(button_get_configuration, can_send); //Nut Get config
+  EnableWindow(button_set_sensor_mode, can_send); //Nut Set cam bien
+  EnableWindow(button_set_display_mode, can_send); //Nut Set man hinh LCD
 } //Het ham update_connection_controls
 
 static void refresh_port_list(void){ //Doc lai danh sach cong COM, giu cong dang chon
@@ -1110,30 +1159,98 @@ static void refresh_port_list(void){ //Doc lai danh sach cong COM, giu cong dang
   set_status_message(text); //Hien len
 } //Het ham refresh_port_list
 
-static bool send_command(const char *command){ //Gui 1 lenh xuong board hoac bo mo phong, ghi log va DB
+static bool transmit_command(const char *command){ //Them khung $..*XX roi gui xuong board hoac bo mo phong, ghi log va DB dong da co khung
+  char framed[PROTOCOL_FRAMED_COMMAND_MAXIMUM_LENGTH]; //Lenh da them khung
   char error_text[STATUS_TEXT_LENGTH]; //Chuoi loi
   char log_text[STATUS_TEXT_LENGTH]; //Dong log khi loi
 
+  if (protocol_build_frame(command, framed, sizeof(framed))==false){ //Lenh qua dai so voi bo dem firmware
+    set_status_error("Command too long for the board line buffer"); //Bao loi
+    return false; //That bai
+  } //Het kiem tra tao khung
   if (simulation_is_running()){ //Dang mo phong
-    log_append(DIRECTION_TRANSMIT, command); //Ghi log
-    save_event(DIRECTION_TRANSMIT, command); //Ghi DB
-    simulation_handle_command(command); //Bo mo phong tra loi qua WM_APP_SERIAL_LINE
+    log_append(DIRECTION_TRANSMIT, framed); //Ghi log dung chuoi gui di
+    save_event(DIRECTION_TRANSMIT, framed); //Ghi DB
+    simulation_handle_command(framed); //Bo mo phong kiem checksum va tra loi qua WM_APP_SERIAL_LINE
     return true; //Thanh cong
   } //Het truong hop mo phong
   if (serial_port_is_open()==false){ //Chua ket noi
     set_status_error("Not connected. Connect to a COM port or enable Simulation mode"); //Bao loi
     return false; //That bai
   } //Het kiem tra ket noi
-  if (serial_port_write_line(command, error_text, sizeof(error_text))==false){ //Gui loi
-    snprintf(log_text, sizeof(log_text), "Cannot send \"%.40s\": %.400s", command, error_text); //Mo ta loi, gioi han do dai tung phan de vua bo dem
+  if (serial_port_write_line(framed, error_text, sizeof(error_text))==false){ //Gui loi, serial_port tu them \r\n
+    snprintf(log_text, sizeof(log_text), "Cannot send \"%.40s\": %.400s", framed, error_text); //Mo ta loi, gioi han do dai tung phan de vua bo dem
     log_append(DIRECTION_INFORMATION, log_text); //Ghi log
     set_status_error(log_text); //Bao loi
     return false; //That bai
   } //Het kiem tra gui
-  log_append(DIRECTION_TRANSMIT, command); //Ghi log
-  save_event(DIRECTION_TRANSMIT, command); //Ghi DB
+  log_append(DIRECTION_TRANSMIT, framed); //Ghi log dung chuoi gui di
+  save_event(DIRECTION_TRANSMIT, framed); //Ghi DB
+  return true; //Thanh cong
+} //Het ham transmit_command
+
+static void start_waiting_for_response(const char *command){ //Nho lenh vua gui va dat timer 1 s cho OK hoac ERROR
+  if (command!=pending_command){ //Lenh moi, khong phai gui lai chinh lenh dang cho
+    snprintf(pending_command, sizeof(pending_command), "%s", command); //Nho lenh de gui lai khi board bao ERROR,CHECKSUM
+  } //Het kiem tra lenh moi
+  if (SetTimer(main_window, TIMER_COMMAND_RESPONSE, COMMAND_RESPONSE_TIMEOUT_MILLISECONDS, NULL)==0){ //Cung ID thi dat lai tu dau
+    log_append(DIRECTION_INFORMATION, "SetTimer failed, response timeout disabled for this command"); //Van gui duoc lenh
+  } //Het kiem tra SetTimer
+} //Het ham start_waiting_for_response
+
+static void stop_waiting_for_response(void){ //Da co tra loi hoac khong con cho nua
+  KillTimer(main_window, TIMER_COMMAND_RESPONSE); //Dung timer 1 s
+  pending_command[0] = '\0'; //Khong con lenh dang cho
+  pending_retry_count = 0; //Lenh sau dem lai tu dau
+} //Het ham stop_waiting_for_response
+
+static bool send_command(const char *command){ //Gui 1 lenh moi co khung va bat dau cho tra loi
+  stop_waiting_for_response(); //Bo lenh dang cho truoc do, chi cho lenh moi nhat
+  if (transmit_command(command)==false){ //Gui loi
+    return false; //That bai, khong cho tra loi
+  } //Het kiem tra gui
+  start_waiting_for_response(command); //Dat timer "No response"
   return true; //Thanh cong
 } //Het ham send_command
+
+static bool retry_after_checksum_error(void){ //Board bao ERROR,CHECKSUM ngay sau lenh vua gui, gui lai toi da 2 lan, tra ve true neu da xu ly
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
+
+  if (pending_command[0]=='\0'){ //Khong co lenh dang cho, ERROR,CHECKSUM khong gan voi lenh nao
+    return false; //De handle_board_message bao loi binh thuong
+  } //Het kiem tra lenh dang cho
+  if (pending_retry_count>=COMMAND_MAXIMUM_RETRIES){ //Da gui lai du 2 lan
+    snprintf(text, sizeof(text), "Board reported checksum error for \"%s\" %d times, giving up", pending_command, COMMAND_MAXIMUM_RETRIES + 1); //Thong bao
+    log_append(DIRECTION_INFORMATION, text); //Ghi log
+    set_status_error(text); //Bao loi
+    set_status_text(STATUS_PART_BOARD, "Board error: CHECKSUM"); //O trang thai board
+    stop_waiting_for_response(); //Khong cho nua
+    return true; //Da xu ly
+  } //Het kiem tra so lan gui lai
+  pending_retry_count++; //Them 1 lan gui lai
+  snprintf(text, sizeof(text), "Board reported checksum error, resending \"%s\" (retry %d of %d)", pending_command, pending_retry_count, COMMAND_MAXIMUM_RETRIES); //Thong bao
+  log_append(DIRECTION_INFORMATION, text); //Ghi log
+  set_status_message(text); //Hien len
+  if (transmit_command(pending_command)==false){ //Gui lai loi, vi du vua mat cong
+    stop_waiting_for_response(); //Khong cho nua
+    return true; //Da xu ly, transmit_command da bao loi
+  } //Het kiem tra gui lai
+  start_waiting_for_response(pending_command); //Dat lai timer 1 s, giu so lan gui lai
+  return true; //Da xu ly
+} //Het ham retry_after_checksum_error
+
+static void command_response_timeout(void){ //TIMER_COMMAND_RESPONSE het han ma chua co OK hoac ERROR
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
+
+  KillTimer(main_window, TIMER_COMMAND_RESPONSE); //Timer chi chay 1 lan
+  if (pending_command[0]=='\0'){ //Tra loi da den truoc khi timer xu ly
+    return; //Khong bao
+  } //Het kiem tra lenh dang cho
+  snprintf(text, sizeof(text), "No response from board to \"%s\" within %d ms", pending_command, COMMAND_RESPONSE_TIMEOUT_MILLISECONDS); //Thong bao
+  log_append(DIRECTION_INFORMATION, text); //Ghi log
+  set_status_message(text); //Thanh trang thai bat dau bang "No response"
+  stop_waiting_for_response(); //Khong cho nua
+} //Het ham command_response_timeout
 
 static void show_input_error(HWND edit, const char *message){ //Bao nhap sai ngay tren giao dien
   set_status_error(message); //Thanh trang thai
@@ -1165,6 +1282,108 @@ static void send_set_command(protocol_parameter_t parameter, HWND edit, const ch
   } //Het kiem tra gui
 } //Het ham send_set_command
 
+static void send_mode_command(bool sensor_command){ //Doc ComboBox Sensors hoac LCD display roi gui SET SENSOR hoac SET DISPLAY
+  HWND combo = combo_display_mode; //ComboBox can doc, mac dinh LCD display
+  const char *display_name = "LCD display"; //Ten hien thi trong thong bao
+  char command[PROTOCOL_COMMAND_MAXIMUM_LENGTH]; //Lenh SET
+  char message[STATUS_TEXT_LENGTH]; //Thong bao
+  LRESULT selection; //Vi tri dang chon, bang gia tri enum
+  bool built; //Tao lenh thanh cong
+
+  if (sensor_command){ //Nut Set cua Sensors
+    combo = combo_sensor_mode; //Doc ComboBox Sensors
+    display_name = "Sensors"; //Ten hien thi
+  } //Het chon ComboBox
+  selection = SendMessage(combo, CB_GETCURSEL, 0, 0); //Vi tri dang chon
+  if (selection==CB_ERR){ //Chua chon gi
+    snprintf(message, sizeof(message), "Please choose a value for %s", display_name); //Thong bao
+    set_status_error(message); //Bao loi
+    SetFocus(combo); //Dua con tro ve ComboBox
+    return; //Khong gui
+  } //Het kiem tra lua chon
+  if (sensor_command){ //Lenh SET SENSOR
+    built = protocol_build_sensor_command((protocol_sensor_mode_t)selection, command, sizeof(command)); //Vi tri trong ComboBox trung thu tu enum
+  } else { //Lenh SET DISPLAY
+    built = protocol_build_display_command((protocol_display_mode_t)selection, command, sizeof(command)); //Vi tri trong ComboBox trung thu tu enum
+  } //Het chon loai lenh
+  if (built==false){ //Vi tri khong hop le
+    set_status_error("Invalid selection"); //Khong xay ra
+    return; //Khong gui
+  } //Het kiem tra tao lenh
+  if (send_command(command)){ //Gui thanh cong
+    snprintf(message, sizeof(message), "Sent: %s, waiting for reply", command); //Thong bao
+    set_status_message(message); //Hien len
+  } //Het kiem tra gui
+} //Het ham send_mode_command
+
+static void reset_sequence_tracking(void){ //Quen sequence cua moi cam bien, dong DATA tiep theo chi dung lam moc
+  memset(sequence_trackers, 0, sizeof(sequence_trackers)); //Tat ca tracker chua dung
+} //Het ham reset_sequence_tracking
+
+static sequence_tracker_t *find_sequence_tracker(const char *sensor, bool create){ //Tim tracker cua cam bien, create true thi lay tracker trong neu chua co
+  int index; //Chi so tracker
+
+  for (index = 0; index<SEQUENCE_TRACKER_COUNT; index++){ //Tim tracker da gan ten
+    if ((sequence_trackers[index].used) && (strcmp(sequence_trackers[index].name, sensor)==0)){ //Dung ten
+      return &sequence_trackers[index]; //Tra tracker
+    } //Het so sanh ten
+  } //Het vong lap tim
+  if (create==false){ //Chi tim
+    return NULL; //Khong co
+  } //Het kiem tra create
+  for (index = 0; index<SEQUENCE_TRACKER_COUNT; index++){ //Tim tracker trong
+    if (sequence_trackers[index].used==false){ //Con trong
+      return &sequence_trackers[index]; //Nguoi goi gan ten
+    } //Het kiem tra trong
+  } //Het vong lap tracker trong
+  return NULL; //Qua nhieu cam bien, khong theo doi them
+} //Het ham find_sequence_tracker
+
+static void forget_sensor_sequence(const char *sensor){ //Cam bien bao loi hoac vua ket noi lai: chu ky khong co DATA khong phai mat dong
+  sequence_tracker_t *tracker = find_sequence_tracker(sensor, false); //Tracker cua cam bien
+
+  if (tracker!=NULL){ //Dang theo doi
+    tracker->used = false; //Dong DATA tiep theo lam moc moi
+  } //Het kiem tra tracker
+} //Het ham forget_sensor_sequence
+
+static void track_sequence(const char *sensor, uint32_t sequence){ //So sequence voi dong truoc cua cung cam bien, dem mat dong, phat hien board reset
+  sequence_tracker_t *tracker = find_sequence_tracker(sensor, true); //Tracker cua cam bien
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
+  uint32_t missing; //So dong bi mat
+
+  if (tracker==NULL){ //Het cho theo doi
+    return; //Bo qua
+  } //Het kiem tra tracker
+  if (tracker->used==false){ //Dong dau tien cua cam bien
+    tracker->used = true; //Bat dau theo doi
+    snprintf(tracker->name, sizeof(tracker->name), "%s", sensor); //Gan ten
+    tracker->last_sequence = sequence; //Lam moc
+    return; //Chua so sanh duoc
+  } //Het truong hop dong dau tien
+  if (sequence==tracker->last_sequence){ //Dong lap, cung chu ky do
+    return; //Khong mat, DB tu bo ban ghi trung
+  } //Het kiem tra dong lap
+  if (sequence<tracker->last_sequence){ //Sequence lui lai: board vua reset, dem lai tu 1
+    snprintf(text, sizeof(text), "Board restarted: %s sequence %lu after %lu, not counted as lost lines", sensor, (unsigned long)sequence, (unsigned long)tracker->last_sequence); //Thong bao
+    log_append(DIRECTION_INFORMATION, text); //Ghi log
+    set_status_text(STATUS_PART_BOARD, "Board restarted"); //O trang thai board
+    reset_sequence_tracking(); //Moi cam bien bat dau lai tu moc moi
+    tracker = find_sequence_tracker(sensor, true); //Lay lai tracker sau khi xoa
+    tracker->used = true; //Bat dau theo doi
+    snprintf(tracker->name, sizeof(tracker->name), "%s", sensor); //Gan ten
+    tracker->last_sequence = sequence; //Lam moc
+    return; //Khong tinh mat dong
+  } //Het truong hop board reset
+  missing = sequence - tracker->last_sequence - 1; //Buoc nhay lon hon 1 la co dong bi mat
+  if (missing>0){ //Co dong bi mat
+    lost_line_count += missing; //Cong vao tong so dong mat, refresh_statistics se hien len
+    snprintf(text, sizeof(text), "Lost %lu line(s) from %s: sequence %lu -> %lu", (unsigned long)missing, sensor, (unsigned long)tracker->last_sequence, (unsigned long)sequence); //Thong bao
+    log_append(DIRECTION_INFORMATION, text); //Ghi log
+  } //Het kiem tra mat dong
+  tracker->last_sequence = sequence; //Moc cho dong sau
+} //Het ham track_sequence
+
 static void record_rejected(const char *timestamp, const char *raw_line, const char *reason){ //Luu dong bi loai, ghi log, cap nhat bang Rejected lines
   char text[STATUS_TEXT_LENGTH]; //Thong bao
 
@@ -1192,7 +1411,7 @@ static void handle_measurement(const protocol_measurement_t *measurement, const 
     return; //Xong
   } //Het kiem tra pham vi
   if (database_is_open()){ //DB dang mo
-    result = database_insert_measurement(timestamp, sensor, measurement->temperature, measurement->humidity); //INSERT OR IGNORE
+    result = database_insert_measurement(timestamp, sensor, measurement->temperature, measurement->humidity, measurement->sequence); //INSERT OR IGNORE, luu ca sequence
     if (result==DATABASE_INSERT_DUPLICATE){ //Trung (sensor, timestamp)
       snprintf(text, sizeof(text), "Duplicate ignored: %s at %s", sensor, timestamp); //Thong bao
       log_append(DIRECTION_INFORMATION, text); //Ghi log
@@ -1220,6 +1439,32 @@ static void handle_measurement(const protocol_measurement_t *measurement, const 
   refresh_statistics(); //Thong ke va so sanh co them mau moi
 } //Het ham handle_measurement
 
+static const char *sensor_mode_text(protocol_sensor_mode_t mode){ //Chu hien thi cho SENSOR trong CONFIG
+  switch (mode){ //Chon theo che do
+    case PROTOCOL_SENSOR_MODE_ALL: //Ca 2 cam bien
+      return "All (DHT22 and AHT20)"; //Mac dinh
+    case PROTOCOL_SENSOR_MODE_DHT22: //Chi DHT22
+      return "DHT22 only"; //AHT20 tat
+    case PROTOCOL_SENSOR_MODE_AHT20: //Chi AHT20
+      return "AHT20 only"; //DHT22 tat
+    default: //Gia tri la
+      return "-"; //Khong xay ra
+  } //Het switch che do
+} //Het ham sensor_mode_text
+
+static const char *display_mode_text(protocol_display_mode_t mode){ //Chu hien thi cho DISPLAY trong CONFIG
+  switch (mode){ //Chon theo che do
+    case PROTOCOL_DISPLAY_MODE_ALL: //Ca nhiet do va do am
+      return "All (temperature and humidity)"; //Mac dinh
+    case PROTOCOL_DISPLAY_MODE_TEMPERATURE: //Chi nhiet do
+      return "Temperature only"; //LCD chi hien nhiet do
+    case PROTOCOL_DISPLAY_MODE_HUMIDITY: //Chi do am
+      return "Humidity only"; //LCD chi hien do am
+    default: //Gia tri la
+      return "-"; //Khong xay ra
+  } //Het switch che do
+} //Het ham display_mode_text
+
 static void handle_configuration(const protocol_configuration_t *configuration){ //Xu ly dong CONFIG
   char text[VALUE_TEXT_LENGTH]; //Chuoi hien thi
 
@@ -1238,6 +1483,18 @@ static void handle_configuration(const protocol_configuration_t *configuration){
     snprintf(text, sizeof(text), "%lu samples", (unsigned long)configuration->filter_window); //So mau
   } //Het kiem tra loc
   SetWindowText(value_filter, text); //Cap nhat
+  SetWindowText(value_sensor_mode, sensor_mode_text(configuration->sensor_mode)); //Cam bien dang doc
+  SetWindowText(value_display_mode, display_mode_text(configuration->display_mode)); //Noi dung LCD
+  if ((known_sensor_mode!=PROTOCOL_SENSOR_MODE_COUNT) && (known_sensor_mode!=configuration->sensor_mode)){ //Che do cam bien doi ngoai ung dung, vi du lenh go tu MobaXterm
+    reset_sequence_tracking(); //Cam bien vua bat lai se nhay sequence ma khong phai mat dong
+  } //Het kiem tra doi che do
+  known_sensor_mode = configuration->sensor_mode; //Nho che do moi
+  if (SendMessage(combo_sensor_mode, CB_GETCURSEL, 0, 0)==CB_ERR){ //ComboBox chua chon
+    SendMessage(combo_sensor_mode, CB_SETCURSEL, (WPARAM)configuration->sensor_mode, 0); //Goi y gia tri hien tai, vi tri trung thu tu enum
+  } //Het kiem tra ComboBox cam bien
+  if (SendMessage(combo_display_mode, CB_GETCURSEL, 0, 0)==CB_ERR){ //ComboBox chua chon
+    SendMessage(combo_display_mode, CB_SETCURSEL, (WPARAM)configuration->display_mode, 0); //Goi y gia tri hien tai
+  } //Het kiem tra ComboBox man hinh
   if (GetWindowTextLength(edit_period)==0){ //O nhap dang trong
     snprintf(text, sizeof(text), "%lu", (unsigned long)configuration->period_milliseconds); //Goi y gia tri hien tai
     SetWindowText(edit_period, text); //Dien vao o nhap
@@ -1266,6 +1523,7 @@ static void handle_board_message(const protocol_line_t *parsed, const char *line
   if (protocol_parse_sensor_event(parsed, sensor_name, sizeof(sensor_name), &event)){ //Su kien cua 1 cam bien, vi du "AHT20 NOT FOUND"
     build_sensor_name(from_simulation, sensor_name, sensor, sizeof(sensor)); //Cung ten voi dong DATA
     apply_sensor_event(sensor, event); //Doi cot Status cua cam bien
+    forget_sensor_sequence(sensor); //Cac chu ky khong co DATA do loi cam bien khong tinh la mat dong
     snprintf(text, sizeof(text), "%s %s", sensor, protocol_sensor_event_text(event)); //Vi du "AHT20 connected", "AHT20 not found"
     set_status_text(STATUS_PART_BOARD, text); //O trang thai board
     return; //Xong, khong ghi de o thong bao cua nguoi dung
@@ -1275,6 +1533,7 @@ static void handle_board_message(const protocol_line_t *parsed, const char *line
     set_status_text(STATUS_PART_BOARD, text); //O trang thai board
     return; //Xong
   } //Het kiem tra STATUS
+  stop_waiting_for_response(); //Loi lenh la tra loi cho lenh vua gui
   snprintf(text, sizeof(text), "Board error: %.300s", parsed->message); //Loi lenh, vi du PERIOD OUT OF RANGE
   set_status_text(STATUS_PART_BOARD, text); //O trang thai board
   set_status_message(text); //Tra loi cho lenh nguoi dung vua gui
@@ -1288,33 +1547,53 @@ static void handle_received_line(const char *line, bool from_simulation){ //Xu l
   char text[STATUS_TEXT_LENGTH]; //Chuoi thong bao
 
   log_append(DIRECTION_RECEIVE, line); //Moi dong deu hien trong log tho
-  if (protocol_parse_line(line, &parsed)==false){ //Dong khac nhu log khoi dong
+  if (protocol_parse_line(line, &parsed)==false){ //Dong khong co khung nhu log khoi dong, hoac loai la
     return; //Khong xu ly them
   } //Het kiem tra phan tich
   format_timestamp(timestamp, sizeof(timestamp)); //Thoi diem nhan
   switch (parsed.type){ //Chon theo loai dong
     case PROTOCOL_LINE_DATA: //Du lieu do
       build_sensor_name(from_simulation, parsed.measurement.sensor_name, sensor, sizeof(sensor)); //Mo phong thi luu "SIMULATION <ten>"
-      handle_measurement(&parsed.measurement, sensor, timestamp, line); //Kiem tra pham vi, luu DB, hien thi, ve do thi
+      track_sequence(sensor, parsed.measurement.sequence); //Dem mat dong truoc khi kiem tra pham vi, dong vo ly van den noi
+      handle_measurement(&parsed.measurement, sensor, timestamp, line); //Kiem tra pham vi, luu DB, hien thi, ve do thi, refresh_statistics hien Lost lines
       break; //Het DATA
+    case PROTOCOL_LINE_CHECKSUM_ERROR: //Dong co khung nhung sai checksum hoac sai khung
+      checksum_error_count++; //Dem dong sai checksum
+      snprintf(text, sizeof(text), "Checksum error: %.300s", parsed.message); //Chi tiet, vi du "Checksum 2E, calculated 2D"
+      log_append(DIRECTION_INFORMATION, text); //Ghi log
+      record_rejected(timestamp, line, CHECKSUM_REJECTED_REASON); //Luu vao rejected_measurements voi ly do "checksum"
+      break; //Het dong sai checksum
     case PROTOCOL_LINE_INVALID_DATA: //Dong DATA sai cu phap
       snprintf(reason, sizeof(reason), "Malformed DATA line: %.80s", parsed.message); //Ly do tu bo phan tich
       record_rejected(timestamp, line, reason); //Luu vao rejected_measurements
       break; //Het DATA sai
     case PROTOCOL_LINE_CONFIGURATION: //Cau hinh
       save_event(DIRECTION_RECEIVE, line); //Luu su kien
+      if (strcmp(pending_command, PROTOCOL_GET_CONFIGURATION_TEXT)==0){ //Dang cho tra loi GET CONFIG
+        stop_waiting_for_response(); //CONFIG la tra loi cua GET CONFIG
+      } //Het kiem tra lenh dang cho
       handle_configuration(&parsed.configuration); //Hien cau hinh
       break; //Het CONFIG
     case PROTOCOL_LINE_OK: //Lenh SET thanh cong
       save_event(DIRECTION_RECEIVE, line); //Luu su kien
+      stop_waiting_for_response(); //Lenh dang cho da duoc tra loi
       snprintf(text, sizeof(text), "Board accepted %s", parsed.message); //Thong bao
       set_status_message(text); //Hien len
+      if (strcmp(parsed.message, "SENSOR")==0){ //Vua doi cam bien
+        reset_sequence_tracking(); //Cam bien vua bat lai se nhay sequence ma khong phai mat dong
+      } //Het kiem tra OK,SENSOR
       send_command(PROTOCOL_GET_CONFIGURATION_TEXT); //Hoi lai cau hinh de khung Board configuration dung voi board
       break; //Het OK
     case PROTOCOL_LINE_ERROR: //Board bao loi
+      if ((strcmp(parsed.message, BOARD_CHECKSUM_ERROR_TEXT)==0) && (retry_after_checksum_error())){ //Board nhan lenh vua gui bi sai checksum, da gui lai
+        save_event(DIRECTION_RECEIVE, line); //Luu su kien
+        break; //Khong bao loi chung
+      } //Het kiem tra ERROR,CHECKSUM
+      handle_board_message(&parsed, line, from_simulation); //Cap nhat cam bien va thanh trang thai
+      break; //Het ERROR
     case PROTOCOL_LINE_STATUS: //Board bao trang thai
       handle_board_message(&parsed, line, from_simulation); //Cap nhat cam bien va thanh trang thai
-      break; //Het ERROR, STATUS
+      break; //Het STATUS
     default: //Khong xay ra vi protocol_parse_line da tra false
       break; //Khong lam gi
   } //Het switch loai dong
@@ -1329,6 +1608,7 @@ static bool is_line_current(WPARAM source){ //Dong trong hang doi co thuoc nguon
 
 static void disconnect_serial(const char *reason){ //Dong cong va cap nhat giao dien
   serial_port_close(); //Dung thread doc, dong cong
+  stop_waiting_for_response(); //Khong con board de tra loi
   set_status_text(STATUS_PART_CONNECTION, "Disconnected"); //Trang thai
   log_append(DIRECTION_INFORMATION, reason); //Ghi log
   update_connection_controls(); //Doi nut
@@ -1384,6 +1664,8 @@ static void reconnect_tick(void){ //TIMER_RECONNECT het han, thu mo lai cong
   snprintf(text, sizeof(text), "Reconnected to %s after %d attempt(s)", connected_port_name, reconnect_attempt); //Thong bao
   set_status_message(text); //Hien len
   log_append(DIRECTION_INFORMATION, text); //Ghi log
+  reset_sequence_tracking(); //Dong mat trong luc rut cap khong tinh la mat tren duong truyen
+  known_sensor_mode = PROTOCOL_SENSOR_MODE_COUNT; //Cho CONFIG moi
   send_command(PROTOCOL_GET_CONFIGURATION_TEXT); //Hoi lai cau hinh ngay sau khi ket noi lai
 } //Het ham reconnect_tick
 
@@ -1416,6 +1698,8 @@ static void connect_or_disconnect(void){ //Xu ly nut Connect/Disconnect
   set_status_message(text); //Thong bao
   log_append(DIRECTION_INFORMATION, text); //Ghi log
   update_connection_controls(); //Doi nut thanh Disconnect
+  reset_sequence_tracking(); //Dong DATA dau tien chi lam moc
+  known_sensor_mode = PROTOCOL_SENSOR_MODE_COUNT; //Board moi, chua biet che do
   send_command(PROTOCOL_GET_CONFIGURATION_TEXT); //Hoi cau hinh ngay sau khi ket noi
 } //Het ham connect_or_disconnect
 
@@ -1440,6 +1724,9 @@ static void handle_serial_disconnected(WPARAM session, DWORD error_code){ //Thre
 } //Het ham handle_serial_disconnected
 
 static void set_simulation_mode(bool enabled){ //Bat tat che do mo phong
+  stop_waiting_for_response(); //Lenh dang cho thuoc nguon cu
+  reset_sequence_tracking(); //Sequence cua bo mo phong va board that khong lien quan
+  known_sensor_mode = PROTOCOL_SENSOR_MODE_COUNT; //Cho CONFIG cua nguon moi
   if (enabled){ //Bat
     clear_sensor_rows(); //Khung Latest measurement chi hien cam bien gia
     set_status_text(STATUS_PART_BOARD, ""); //Xoa trang thai board that
@@ -1582,6 +1869,10 @@ static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMA
         send_set_command(PROTOCOL_PARAMETER_ADVERTISING, edit_advertising, "Advertising interval"); //Gui SET ADV
       } else if (focused==edit_filter){ //Dang o o so mau loc
         send_set_command(PROTOCOL_PARAMETER_FILTER, edit_filter, "Filter window"); //Gui SET FILTER
+      } else if (focused==combo_sensor_mode){ //Dang o ComboBox Sensors
+        send_mode_command(true); //Gui SET SENSOR
+      } else if (focused==combo_display_mode){ //Dang o ComboBox LCD display
+        send_mode_command(false); //Gui SET DISPLAY
       } //Het kiem tra o dang go
       break; //Het phim Enter
     case CONTROL_COMBO_PORT: //ComboBox cong COM
@@ -1617,6 +1908,12 @@ static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMA
     case CONTROL_BUTTON_SET_FILTER: //Nut Set so mau loc
       send_set_command(PROTOCOL_PARAMETER_FILTER, edit_filter, "Filter window"); //Gui SET FILTER
       break; //Het nut Set loc
+    case CONTROL_BUTTON_SET_SENSOR_MODE: //Nut Set cam bien
+      send_mode_command(true); //Gui SET SENSOR
+      break; //Het nut Set cam bien
+    case CONTROL_BUTTON_SET_DISPLAY_MODE: //Nut Set man hinh LCD
+      send_mode_command(false); //Gui SET DISPLAY
+      break; //Het nut Set man hinh
     case CONTROL_BUTTON_GET_CONFIGURATION: //Nut Get config
       configuration_requested_by_user = true; //Cho CONFIG de bao len thanh trang thai
       if (send_command(PROTOCOL_GET_CONFIGURATION_TEXT)){ //Gui GET CONFIG
@@ -1706,11 +2003,14 @@ static LRESULT CALLBACK main_window_procedure(HWND window, UINT message, WPARAM 
         reconnect_tick(); //Thu mo lai cong
       } else if (word_parameter==TIMER_SENSOR_STATE){ //Timer kiem tra cam bien
         refresh_sensor_states(); //Hien "No data" khi qua 3 chu ky
+      } else if (word_parameter==TIMER_COMMAND_RESPONSE){ //Het 1 s cho tra loi
+        command_response_timeout(); //Bao "No response"
       } //Het kiem tra timer
       return 0; //Da xu ly
     case WM_DESTROY: //Nguoi dung bam nut X
       KillTimer(window, TIMER_RECONNECT); //Dung thu ket noi lai
       KillTimer(window, TIMER_SENSOR_STATE); //Dung kiem tra cam bien
+      KillTimer(window, TIMER_COMMAND_RESPONSE); //Dung cho tra loi lenh
       simulation_stop(); //Dung mo phong va timer cua no
       serial_port_close(); //Dung thread doc, dong cong
       discard_pending_lines(); //Giai phong dong con trong hang doi

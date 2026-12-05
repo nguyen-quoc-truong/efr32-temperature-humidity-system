@@ -12,6 +12,7 @@
 #define TIMER_SIMULATION_SECOND_SENSOR 2 //Timer 1 lan, cam bien thu 2 gui sau cam bien dau 80 ms giong firmware
 #define TIMER_RECONNECT 3 //Timer thu ket noi lai cong COM moi 2 s
 #define TIMER_SENSOR_STATE 4 //Timer kiem tra cam bien qua 3 chu ky khong co du lieu
+#define TIMER_COMMAND_RESPONSE 5 //Timer 1 lan, het 1 s ma board chua tra OK hoac ERROR thi bao "No response"
 
 #define CONTROL_COMBO_PORT 1001 //ComboBox chon cong COM
 #define CONTROL_BUTTON_REFRESH_PORTS 1002 //Nut doc lai danh sach cong COM
@@ -21,10 +22,14 @@
 #define CONTROL_EDIT_PERIOD 1101 //O nhap chu ky doc
 #define CONTROL_EDIT_ADVERTISING 1102 //O nhap chu ky quang ba
 #define CONTROL_EDIT_FILTER 1103 //O nhap so mau loc
+#define CONTROL_COMBO_SENSOR_MODE 1104 //ComboBox chon cam bien board doc
+#define CONTROL_COMBO_DISPLAY_MODE 1105 //ComboBox chon noi dung man hinh LCD
 #define CONTROL_BUTTON_SET_PERIOD 1111 //Nut gui SET PERIOD
 #define CONTROL_BUTTON_SET_ADVERTISING 1112 //Nut gui SET ADV
 #define CONTROL_BUTTON_SET_FILTER 1113 //Nut gui SET FILTER
 #define CONTROL_BUTTON_GET_CONFIGURATION 1114 //Nut gui GET CONFIG
+#define CONTROL_BUTTON_SET_SENSOR_MODE 1115 //Nut gui SET SENSOR
+#define CONTROL_BUTTON_SET_DISPLAY_MODE 1116 //Nut gui SET DISPLAY
 #define CONTROL_EDIT_LOG 1201 //Khung log tho
 #define CONTROL_COMBO_RANGE 1301 //ComboBox chon khoang thoi gian
 #define CONTROL_COMBO_SENSOR 1302 //ComboBox chon cam bien

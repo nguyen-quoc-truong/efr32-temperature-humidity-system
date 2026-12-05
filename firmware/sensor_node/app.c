@@ -4,6 +4,7 @@
 #include "app.h"
 #include "app_log.h" //Ham app_log in ra UART
 #include "sl_sleeptimer.h" //Timer dinh ky, doc tick
+#include "system_configuration.h" //Kieu system_configuration_t
 #include "dht22.h" //Driver cam bien DHT22 (1-Wire)
 #include "aht20.h" //Driver cam bien AHT20 (I2C)
 #include "display.h" //Hien thi LCD
@@ -14,21 +15,28 @@
 #define SENSOR_PERIOD_DEFAULT_MILLISECONDS 2000 //Chu ky doc mac dinh
 #define SENSOR_PERIOD_MINIMUM_MILLISECONDS 2000 //DHT22 can toi thieu 2 s giua 2 lan doc
 #define SENSOR_PERIOD_MAXIMUM_MILLISECONDS 60000 //Chu ky doc toi da 60 s
+#define ADVERTISING_INTERVAL_DEFAULT_MILLISECONDS 1000 //Chu ky quang ba mac dinh
 #define FILTER_WINDOW_DEFAULT 3 //Mac dinh lay trung binh 3 lan do gan nhat
 #define AHT20_POWER_UP_MILLISECONDS 100 //AHT20 can it nhat 40 ms sau khi cap nguon
 #define AHT20_RETRY_MILLISECONDS 10000 //Chua co AHT20 thi 10 s thu khoi tao lai 1 lan
 
 static sl_sleeptimer_timer_handle_t sensor_timer; //Timer doc cam bien dinh ky
 static volatile bool sensor_read_requested = false; //Co bao den luc doc, volatile vi bi sua trong ngat
-static uint32_t sensor_period_milliseconds = SENSOR_PERIOD_DEFAULT_MILLISECONDS; //Chu ky doc hien tai, doi duoc qua UART
-static uint32_t filter_window = FILTER_WINDOW_DEFAULT; //So mau loc hien tai, doi duoc qua UART
+static system_configuration_t configuration = { //Cau hinh hien tai, PC doi duoc qua UART
+  SENSOR_PERIOD_DEFAULT_MILLISECONDS, //period_milliseconds
+  ADVERTISING_INTERVAL_DEFAULT_MILLISECONDS, //advertising_interval_milliseconds
+  FILTER_WINDOW_DEFAULT, //filter_window
+  SENSOR_MODE_ALL, //sensor_mode
+  DISPLAY_MODE_ALL //display_mode
+};
+static uint32_t measurement_sequence = 0; //So thu tu chu ky do, gui kem dong DATA de PC phat hien mat dong
 static moving_average_t dht22_temperature_filter; //Bo loc nhiet do DHT22
 static moving_average_t dht22_humidity_filter; //Bo loc do am DHT22
 static moving_average_t aht20_temperature_filter; //Bo loc nhiet do AHT20
 static moving_average_t aht20_humidity_filter; //Bo loc do am AHT20
 static bool aht20_available = false; //AHT20 da khoi tao thanh cong va dang tra loi
 static uint32_t aht20_last_attempt_tick = 0; //Tick cua lan thu khoi tao AHT20 gan nhat
-static display_values_t display_values; //Cac gia tri dang hien tren LCD
+static display_values_t display_values; //So do dang hien tren LCD
 
 static void sensor_timer_callback(sl_sleeptimer_timer_handle_t *handle, void *data){ //Chay trong ngat moi chu ky
   (void)handle; //Khong dung, tranh canh bao
@@ -36,12 +44,24 @@ static void sensor_timer_callback(sl_sleeptimer_timer_handle_t *handle, void *da
   sensor_read_requested = true; //Chi bat co, viec doc lam trong app_process_action
 } //Het ham sensor_timer_callback
 
+static bool dht22_enabled(void){ //DHT22 duoc do khi che do la ALL hoac DHT22
+  return configuration.sensor_mode!=SENSOR_MODE_AHT20;
+} //Het ham dht22_enabled
+
+static bool aht20_enabled(void){ //AHT20 duoc do khi che do la ALL hoac AHT20
+  return configuration.sensor_mode!=SENSOR_MODE_DHT22;
+} //Het ham aht20_enabled
+
 static void reset_filters(void){ //Xoa ca 4 bo loc va dat lai so mau
-  moving_average_init(&dht22_temperature_filter, filter_window);
-  moving_average_init(&dht22_humidity_filter, filter_window);
-  moving_average_init(&aht20_temperature_filter, filter_window);
-  moving_average_init(&aht20_humidity_filter, filter_window);
+  moving_average_init(&dht22_temperature_filter, configuration.filter_window);
+  moving_average_init(&dht22_humidity_filter, configuration.filter_window);
+  moving_average_init(&aht20_temperature_filter, configuration.filter_window);
+  moving_average_init(&aht20_humidity_filter, configuration.filter_window);
 } //Het ham reset_filters
+
+static void refresh_display(void){ //Ve lai LCD voi so do va cau hinh hien tai
+  display_update(&display_values, &configuration);
+} //Het ham refresh_display
 
 static void try_initialize_aht20(void){ //Thu khoi tao AHT20 va bao ket qua len PC
   aht20_last_attempt_tick = sl_sleeptimer_get_tick_count(); //Ghi lai thoi diem thu
@@ -83,7 +103,7 @@ static void read_dht22(void){ //Doc DHT22, loc, gui len PC, cap nhat LCD va BLE
   } //Het kiem tra doc
   temperature_filtered = (int16_t)moving_average_add(&dht22_temperature_filter, dht22_data.temperature_tenths); //Loc nhiet do
   humidity_filtered = (uint16_t)moving_average_add(&dht22_humidity_filter, dht22_data.humidity_tenths); //Loc do am
-  uart_protocol_send_data("DHT22", temperature_filtered, humidity_filtered); //Gui gia tri da loc len PC
+  uart_protocol_send_data(measurement_sequence, "DHT22", temperature_filtered, humidity_filtered); //Gui gia tri da loc kem so thu tu
   ble_advertising_set_dht22(true, temperature_filtered, humidity_filtered); //Ghi vao goi, chua phat, cho AHT20 xong moi phat
   display_values.dht22_valid = true; //Cap nhat gia tri cho LCD
   display_values.dht22_temperature_tenths = temperature_filtered;
@@ -103,49 +123,90 @@ static void read_aht20_result(void){ //Doc ket qua AHT20 sau khi du 80 ms
   } //Het kiem tra doc
   temperature_filtered = (int16_t)moving_average_add(&aht20_temperature_filter, aht20_data.temperature_tenths); //Loc nhiet do
   humidity_filtered = (uint16_t)moving_average_add(&aht20_humidity_filter, aht20_data.humidity_tenths); //Loc do am
-  uart_protocol_send_data("AHT20", temperature_filtered, humidity_filtered); //Gui len PC
+  uart_protocol_send_data(measurement_sequence, "AHT20", temperature_filtered, humidity_filtered); //Cung so thu tu voi DHT22 cua chu ky nay
   ble_advertising_set_aht20(true, temperature_filtered, humidity_filtered); //Ghi vao goi
   ble_advertising_commit(); //Du 2 cam bien, phat goi cua chu ky nay
   display_values.aht20_valid = true; //Cap nhat gia tri cho LCD
   display_values.aht20_temperature_tenths = temperature_filtered;
   display_values.aht20_humidity_tenths = humidity_filtered;
-  display_update(&display_values); //Ve lai LCD voi gia tri AHT20 moi
+  refresh_display(); //Ve lai LCD voi gia tri AHT20 moi
 } //Het ham read_aht20_result
+
+static void run_measurement_cycle(void){ //1 chu ky do: DHT22 doc ngay, AHT20 ra lenh do
+  uint32_t retry_ticks = sl_sleeptimer_ms_to_tick(AHT20_RETRY_MILLISECONDS); //10 s doi sang tick
+  sl_status_t status; //Ket qua ra lenh do AHT20
+
+  measurement_sequence++; //So thu tu moi cho chu ky nay
+  if (dht22_enabled()){ //PC cho phep do DHT22
+    read_dht22(); //DHT22 doc xong ngay (khoang 5 ms)
+  } else {
+    display_values.dht22_valid = false; //Khong do thi khong co so moi
+    ble_advertising_set_dht22(false, 0, 0); //Bao ben nhan BLE la khong co DHT22
+  } //Het xu ly DHT22
+  if (!aht20_enabled()){ //PC tat AHT20
+    ble_advertising_set_aht20(false, 0, 0);
+    ble_advertising_commit(); //Phat goi ngay voi rieng DHT22
+  } else if (aht20_available){ //AHT20 dang hoat dong
+    status = aht20_start_measurement(); //Chi ra lenh do, 80 ms sau moi doc
+    if (status!=SL_STATUS_OK){
+      handle_aht20_failure(status); //Loi thi handle_aht20_failure tu phat goi
+    } //Het kiem tra ra lenh do
+  } else {
+    ble_advertising_set_aht20(false, 0, 0); //Khong co AHT20
+    ble_advertising_commit(); //Phat goi ngay voi rieng DHT22
+    if ((sl_sleeptimer_get_tick_count() - aht20_last_attempt_tick)>=retry_ticks){ //Da qua 10 s ke tu lan thu truoc
+      try_initialize_aht20(); //Thu lai, ho tro cam nong cam bien
+    } //Het kiem tra thoi gian thu lai
+  } //Het xu ly AHT20
+  refresh_display(); //Ve lai LCD voi gia tri DHT22 moi
+} //Het ham run_measurement_cycle
 
 static void handle_command(const uart_command_t *command){ //Thuc hien lenh PC gui xuong
   switch (command->type){
     case UART_COMMAND_SET_PERIOD: //SET PERIOD <ms>
       if ((command->value<SENSOR_PERIOD_MINIMUM_MILLISECONDS) || (command->value>SENSOR_PERIOD_MAXIMUM_MILLISECONDS)){ //Ngoai pham vi
         uart_protocol_send_error("PERIOD OUT OF RANGE");
-      } else {
-        sensor_period_milliseconds = command->value; //Luu chu ky moi
-        sl_sleeptimer_stop_timer(&sensor_timer); //Dung timer cu
-        sl_sleeptimer_start_periodic_timer_ms(&sensor_timer, sensor_period_milliseconds, sensor_timer_callback, NULL, 0, 0); //Chay lai voi chu ky moi
-        display_values.period_milliseconds = sensor_period_milliseconds; //LCD hien chu ky moi ngay lap tuc
-        display_update(&display_values);
-        uart_protocol_send_ok("PERIOD");
+        break;
       } //Het kiem tra pham vi
+      configuration.period_milliseconds = command->value; //Luu chu ky moi
+      sl_sleeptimer_stop_timer(&sensor_timer); //Dung timer cu
+      sl_sleeptimer_start_periodic_timer_ms(&sensor_timer, configuration.period_milliseconds, sensor_timer_callback, NULL, 0, 0); //Chay lai voi chu ky moi
+      refresh_display(); //LCD hien chu ky moi ngay lap tuc
+      uart_protocol_send_ok("PERIOD");
       break;
     case UART_COMMAND_SET_ADVERTISING: //SET ADV <ms>
-      if (ble_advertising_set_interval(command->value)==SL_STATUS_OK){ //Ham tu kiem tra pham vi 20 den 10240 ms
-        uart_protocol_send_ok("ADV");
-      } else {
+      if (ble_advertising_set_interval(command->value)!=SL_STATUS_OK){ //Ham tu kiem tra pham vi 20 den 10240 ms
         uart_protocol_send_error("ADV FAILED");
+        break;
       } //Het kiem tra ket qua
+      configuration.advertising_interval_milliseconds = command->value; //Luu chu ky quang ba moi
+      uart_protocol_send_ok("ADV");
       break;
     case UART_COMMAND_SET_FILTER: //SET FILTER <so mau>
       if ((command->value<1) || (command->value>MOVING_AVERAGE_MAXIMUM_WINDOW)){ //Ngoai pham vi 1 den 10
         uart_protocol_send_error("FILTER OUT OF RANGE");
-      } else {
-        filter_window = command->value; //Luu so mau moi
-        reset_filters(); //Xoa bo loc cu, bat dau lai voi so mau moi
-        display_values.filter_window = filter_window; //LCD hien so mau moi ngay lap tuc
-        display_update(&display_values);
-        uart_protocol_send_ok("FILTER");
+        break;
       } //Het kiem tra pham vi
+      configuration.filter_window = command->value; //Luu so mau moi
+      reset_filters(); //Xoa bo loc cu, bat dau lai voi so mau moi
+      refresh_display(); //LCD hien so mau moi ngay lap tuc
+      uart_protocol_send_ok("FILTER");
+      break;
+    case UART_COMMAND_SET_SENSOR: //SET SENSOR <ALL|DHT22|AHT20>
+      configuration.sensor_mode = (sensor_mode_t)command->value; //uart_protocol da kiem tra ten hop le
+      refresh_display(); //LCD hien "Disabled" cho cam bien bi tat
+      uart_protocol_send_ok("SENSOR");
+      break;
+    case UART_COMMAND_SET_DISPLAY: //SET DISPLAY <ALL|TEMPERATURE|HUMIDITY>
+      configuration.display_mode = (display_mode_t)command->value; //uart_protocol da kiem tra ten hop le
+      refresh_display(); //LCD doi che do hien thi ngay
+      uart_protocol_send_ok("DISPLAY");
       break;
     case UART_COMMAND_GET_CONFIG: //GET CONFIG
-      uart_protocol_send_config(sensor_period_milliseconds, ble_advertising_get_interval(), filter_window);
+      uart_protocol_send_config(&configuration);
+      break;
+    case UART_COMMAND_CHECKSUM_ERROR: //Dong co khung nhung checksum sai
+      uart_protocol_send_error("CHECKSUM"); //PC se gui lai lenh
       break;
     default: //Lenh sai cu phap
       uart_protocol_send_error("UNKNOWN COMMAND");
@@ -158,38 +219,22 @@ SL_WEAK void app_init(void){
   display_init(); //Khoi tao LCD
   dht22_init(); //Khoi tao cam bien DHT22
   reset_filters(); //Khoi tao 4 bo loc
-  display_values.period_milliseconds = sensor_period_milliseconds; //Gia tri ban dau cho LCD
-  display_values.filter_window = filter_window;
+  ble_advertising_set_interval(configuration.advertising_interval_milliseconds); //Chua quang ba nen chi luu gia tri, ble_advertising_start se dung
   sl_sleeptimer_delay_millisecond(AHT20_POWER_UP_MILLISECONDS); //Cho AHT20 on dinh sau khi cap nguon
   try_initialize_aht20(); //Thu khoi tao AHT20, chua cam thi van chay tiep voi DHT22
-  sl_sleeptimer_start_periodic_timer_ms(&sensor_timer, sensor_period_milliseconds, sensor_timer_callback, NULL, 0, 0); //Goi callback moi chu ky
-  uart_protocol_send_config(sensor_period_milliseconds, ble_advertising_get_interval(), filter_window); //Bao cau hinh ban dau cho PC
+  sl_sleeptimer_start_periodic_timer_ms(&sensor_timer, configuration.period_milliseconds, sensor_timer_callback, NULL, 0, 0); //Goi callback moi chu ky
+  uart_protocol_send_config(&configuration); //Bao cau hinh ban dau cho PC
 } //Het ham app_init
 
 SL_WEAK void app_process_action(void){ //Duoc goi lien tuc trong vong lap chinh
   uart_command_t command; //Lenh tu PC
-  sl_status_t status; //Ket qua ra lenh do AHT20
-  uint32_t retry_ticks = sl_sleeptimer_ms_to_tick(AHT20_RETRY_MILLISECONDS); //10 s doi sang tick
 
   if (uart_protocol_poll(&command)){ //Nhan du 1 dong lenh
     handle_command(&command);
   } //Het kiem tra lenh
   if (sensor_read_requested){ //Timer bao da den luc doc
     sensor_read_requested = false; //Ha co
-    read_dht22(); //DHT22 doc xong ngay (khoang 5 ms)
-    if (aht20_available){ //AHT20 dang hoat dong
-      status = aht20_start_measurement(); //Chi ra lenh do, 80 ms sau moi doc
-      if (status!=SL_STATUS_OK){
-        handle_aht20_failure(status);
-      } //Het kiem tra ra lenh do
-    } else {
-      ble_advertising_set_aht20(false, 0, 0); //Khong co AHT20
-      ble_advertising_commit(); //Phat goi ngay voi rieng DHT22
-      if ((sl_sleeptimer_get_tick_count() - aht20_last_attempt_tick)>=retry_ticks){ //Da qua 10 s ke tu lan thu truoc
-        try_initialize_aht20(); //Thu lai, ho tro cam nong cam bien
-      } //Het kiem tra thoi gian thu lai
-    } //Het xu ly AHT20 trong chu ky
-    display_update(&display_values); //Ve lai LCD voi gia tri DHT22 moi
+    run_measurement_cycle();
   } //Het xu ly chu ky doc
   if (aht20_available && aht20_is_result_ready()){ //Da du 80 ms tu luc ra lenh do
     read_aht20_result();

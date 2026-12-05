@@ -62,7 +62,7 @@ bool database_is_open(void); //true neu DB dang mo
 const char *database_last_error(void); //Chuoi mo ta loi gan nhat
 const char *database_upgrade_message(void); //Mo ta nang cap schema lan mo gan nhat, chuoi rong neu khong nang cap
 bool database_validate_measurement(double temperature, double humidity, char *reason, size_t reason_size); //Kiem tra pham vi [-40, 85] do C va [0, 100] %, false kem ly do neu vo ly
-database_insert_result_t database_insert_measurement(const char *timestamp, const char *sensor, double temperature, double humidity); //Them 1 ban ghi do bang INSERT OR IGNORE, goi sau database_validate_measurement
+database_insert_result_t database_insert_measurement(const char *timestamp, const char *sensor, double temperature, double humidity, uint32_t sequence); //Them 1 ban ghi do kem so thu tu chu ky bang INSERT OR IGNORE, goi sau database_validate_measurement
 bool database_insert_rejected(const char *timestamp, const char *raw_line, const char *reason); //Luu 1 dong bi loai vao rejected_measurements
 long long database_duplicate_count(void); //So ban ghi trung da bo qua tu luc mo chuong trinh
 bool database_insert_event(const char *timestamp, const char *direction, const char *message); //Them 1 su kien RX/TX
