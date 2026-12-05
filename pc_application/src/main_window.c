@@ -6,6 +6,9 @@
 #include <commdlg.h> //Hop thoai GetSaveFileName
 #include "application_messages.h" //Ma thong diep WM_APP_SERIAL_LINE va ma so control
 #include "chart.h" //Control do thi
+#include "cloud_dialogs.h" //Hop thoai Cloud settings, Verify, Download
+#include "cloud_settings.h" //Doc ghi cloud_settings.ini
+#include "cloud_sync.h" //Thread dong bo Supabase
 #include "database.h" //Luu va truy van SQLite
 #include "main_window.h" //Khai bao cac ham cua module nay
 #include "protocol.h" //Phan tich dong, tao lenh
@@ -38,7 +41,12 @@
 #define STATISTICS_HEIGHT 96 //Chieu cao khung thong ke, 4 dong
 #define STATISTICS_ROW_HEIGHT 18 //Chieu cao 1 dong thong ke
 #define STATISTICS_GAP 8 //Khoang cach giua khung thong ke va khung so sanh
-#define CHART_TOP 176 //Dinh do thi, ngay duoi khung thong ke
+#define CLOUD_GROUP_TOP (STATISTICS_TOP + STATISTICS_HEIGHT + 6) //Dinh khung Cloud, ngay duoi khung thong ke
+#define CLOUD_GROUP_HEIGHT 96 //4 dong chu va 2 hang nut
+#define CLOUD_BUTTON_WIDTH 130 //Chieu rong nut trong khung Cloud
+#define CLOUD_BUTTON_HEIGHT 26 //Chieu cao nut trong khung Cloud
+#define CLOUD_BUTTON_GAP 8 //Khoang cach giua 2 cot nut
+#define CHART_TOP (CLOUD_GROUP_TOP + CLOUD_GROUP_HEIGHT + 6) //Dinh do thi, ngay duoi khung Cloud
 #define CHART_HEIGHT_PERCENT 55 //Do thi chiem 55% phan con lai, bang lich su chiem phan duoi
 #define TABLE_SELECTOR_HEIGHT 24 //Hang nut chon bang Measurements hoac Rejected lines
 #define REJECTED_MAXIMUM_ROWS 100 //So dong bi loai moi nhat hien trong bang Rejected lines
@@ -78,6 +86,9 @@
 #define DIRECTION_RECEIVE "RX" //Chieu nhan
 #define DIRECTION_TRANSMIT "TX" //Chieu gui
 #define DIRECTION_INFORMATION "--" //Dong thong tin cua ung dung
+#define DIRECTION_CLOUD "CL" //Dong log cua thread dong bo cloud
+#define COLOR_CLOUD_ONLINE RGB(0, 128, 0) //Chu xanh khi Online
+#define COLOR_CLOUD_PROBLEM RGB(200, 0, 0) //Chu do khi Offline hoac Login required
 #define ALL_SENSORS_TEXT "All sensors" //Muc dau ComboBox cam bien
 #define RANGE_DEFAULT_INDEX 1 //Mac dinh Last 1 hour
 #define LIVE_SEED_RANGE "-10 minutes" //Mo ung dung chi nap diem 10 phut gan nhat vao do thi Live, du lieu cu xem o History
@@ -86,6 +97,7 @@
 typedef struct{ //1 lua chon khoang thoi gian
   const char *label; //Chu hien thi
   const char *modifier; //Bo dieu chinh datetime cua SQLite, NULL la tat ca
+  long seconds; //Cung khoang tinh bang giay cho truy van cloud, 0 la tat ca
 } range_option_t; //Muc ComboBox khoang thoi gian
 
 typedef enum{ //Trang thai cam bien theo ERROR, STATUS gan nhat
@@ -105,10 +117,10 @@ typedef struct{ //1 dong trong khung Latest measurement
 } sensor_row_t; //Dong cam bien
 
 static const range_option_t RANGE_OPTIONS[] = { //Cac khoang thoi gian
-  {"Last 10 minutes", "-10 minutes"}, //10 phut gan nhat
-  {"Last 1 hour", "-1 hours"}, //1 gio gan nhat
-  {"Last 24 hours", "-24 hours"}, //24 gio gan nhat
-  {"All", NULL} //Tat ca
+  {"Last 10 minutes", "-10 minutes", 600}, //10 phut gan nhat
+  {"Last 1 hour", "-1 hours", 3600}, //1 gio gan nhat
+  {"Last 24 hours", "-24 hours", 86400}, //24 gio gan nhat
+  {"All", NULL, 0} //Tat ca
 }; //Het mang RANGE_OPTIONS
 #define RANGE_OPTION_COUNT ((int)(sizeof(RANGE_OPTIONS)/sizeof(RANGE_OPTIONS[0]))) //So lua chon
 
@@ -137,6 +149,7 @@ static HWND button_set_period = NULL; //Nut Set chu ky doc
 static HWND button_set_advertising = NULL; //Nut Set chu ky quang ba
 static HWND button_set_filter = NULL; //Nut Set so mau loc
 static HWND button_get_configuration = NULL; //Nut Get config
+static HWND button_reset_configuration = NULL; //Nut Reset config
 static HWND combo_sensor_mode = NULL; //Chon cam bien board doc: All, DHT22, AHT20
 static HWND combo_display_mode = NULL; //Chon noi dung LCD: All, Temperature, Humidity
 static HWND button_set_sensor_mode = NULL; //Nut Set cam bien
@@ -156,6 +169,15 @@ static HWND group_comparison = NULL; //Khung so sanh 2 cam bien
 static HWND value_comparison_pairs = NULL; //Dong so cap ghep duoc
 static HWND value_comparison_temperature = NULL; //Dong chenh lech nhiet do
 static HWND value_comparison_humidity = NULL; //Dong chenh lech do am
+static HWND group_cloud = NULL; //Khung Cloud
+static HWND value_cloud_status = NULL; //Dong trang thai dong bo
+static HWND value_cloud_account = NULL; //Dong email va DeviceId
+static HWND value_cloud_counts = NULL; //Dong Pending, Synced, Rejected by cloud
+static HWND value_cloud_last_sync = NULL; //Dong thoi diem dong bo cuoi
+static HWND button_cloud_settings = NULL; //Nut Cloud settings
+static HWND button_cloud_sync = NULL; //Nut Sync now
+static HWND button_cloud_verify = NULL; //Nut Verify cloud
+static HWND button_cloud_download = NULL; //Nut Download from cloud
 static HWND chart_window = NULL; //Control do thi
 static HWND radio_table_measurements = NULL; //Chon bang ban ghi do
 static HWND radio_table_rejected = NULL; //Chon bang dong bi loai
@@ -178,6 +200,14 @@ static int history_row_count = 0; //So dong trong history_rows
 static chart_point_t chart_points[HISTORY_MAXIMUM_ROWS]; //Bo dem dung chung de dua du lieu vao do thi
 static char pending_command[PROTOCOL_COMMAND_MAXIMUM_LENGTH] = ""; //Lenh vua gui dang cho OK hoac ERROR (chua co khung), rong la khong cho
 static int pending_retry_count = 0; //So lan da gui lai lenh dang cho vi board bao ERROR,CHECKSUM
+static bool configuration_reset_pending = false; //Vua gui RESET CONFIG, CONFIG tiep theo ghi de o nhap va ComboBox
+static char database_file_path[DATABASE_PATH_MAXIMUM_LENGTH] = ""; //Duong dan measurements.db, thread dong bo mo ket noi rieng
+static cloud_settings_t cloud_settings_current; //Cau hinh cloud dang dung, khong co mat khau
+static cloud_status_t cloud_last_status; //Trang thai gan nhat thread dong bo bao
+static ULONGLONG cloud_retry_deadline = 0; //GetTickCount64 luc thread thu lai khi Offline, dung de dem nguoc
+static bool cloud_thread_running = false; //Da tao thread dong bo
+static bool cloud_dialog_open = false; //Dang mo hop thoai cloud, ket qua den luc nay chi ghi log
+static bool cloud_was_offline = false; //Da vao Offline tu lan Online truoc, de bao khi co mang lai
 
 typedef struct{ //Theo doi sequence cua 1 cam bien de phat hien mat dong
   bool used; //Da nhan it nhat 1 dong DATA cua cam bien
@@ -457,12 +487,27 @@ static void create_configuration_controls(void){ //Khung Configure board
   SendMessage(combo_display_mode, CB_ADDSTRING, 0, (LPARAM)"Humidity"); //Vi tri 2 la PROTOCOL_DISPLAY_MODE_HUMIDITY
   button_set_display_mode = create_button("Set", 256, CONFIGURE_GROUP_TOP + 141, 48, 25, CONTROL_BUTTON_SET_DISPLAY_MODE); //Nut gui SET DISPLAY
   button_get_configuration = create_button("Get config", 20, CONFIGURE_GROUP_TOP + 172, 110, 26, CONTROL_BUTTON_GET_CONFIGURATION); //Nut hoi cau hinh
+  button_reset_configuration = create_button("Reset config", 140, CONFIGURE_GROUP_TOP + 172, 110, 26, CONTROL_BUTTON_RESET_CONFIGURATION); //Nut tra cau hinh board ve mac dinh
   group_log = create_group("Raw log", MARGIN, LOG_GROUP_TOP, LEFT_COLUMN_WIDTH, 200); //Khung log, kich thuoc that dat trong WM_SIZE
   edit_log = create_control(WS_EX_CLIENTEDGE, "EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, MARGIN + 8, LOG_GROUP_TOP + 20, LEFT_COLUMN_WIDTH - 16, 170, CONTROL_EDIT_LOG, font_log); //Khong co ES_AUTOHSCROLL va WS_HSCROLL nen dong dai tu xuong dong, khong co thanh cuon ngang
   if (edit_log!=NULL){ //Tao thanh cong
     SendMessage(edit_log, EM_SETLIMITTEXT, LOG_TEXT_LIMIT, 0); //Tang gioi han ky tu
   } //Het kiem tra tao
 } //Het ham create_configuration_controls
+
+static void create_cloud_controls(void){ //Khung Cloud duoi khung thong ke, vi tri that dat trong layout_controls
+  int text_left = RIGHT_COLUMN_LEFT + 12; //Bien trai cac dong chu
+
+  group_cloud = create_group("Cloud (Supabase)", RIGHT_COLUMN_LEFT, CLOUD_GROUP_TOP, 400, CLOUD_GROUP_HEIGHT); //Khung
+  value_cloud_status = create_value(text_left, CLOUD_GROUP_TOP + 18, 300); //Trang thai
+  value_cloud_account = create_value(text_left, CLOUD_GROUP_TOP + 18 + STATISTICS_ROW_HEIGHT, 300); //Email va DeviceId
+  value_cloud_counts = create_value(text_left, CLOUD_GROUP_TOP + 18 + STATISTICS_ROW_HEIGHT*2, 300); //So ban ghi theo trang thai
+  value_cloud_last_sync = create_value(text_left, CLOUD_GROUP_TOP + 18 + STATISTICS_ROW_HEIGHT*3, 300); //Lan dong bo cuoi
+  button_cloud_settings = create_button("Cloud settings", RIGHT_COLUMN_LEFT + 120, CLOUD_GROUP_TOP + 20, CLOUD_BUTTON_WIDTH, CLOUD_BUTTON_HEIGHT, CONTROL_BUTTON_CLOUD_SETTINGS); //Mo hop thoai cau hinh
+  button_cloud_sync = create_button("Sync now", RIGHT_COLUMN_LEFT + 260, CLOUD_GROUP_TOP + 20, CLOUD_BUTTON_WIDTH, CLOUD_BUTTON_HEIGHT, CONTROL_BUTTON_CLOUD_SYNC); //Gui ngay
+  button_cloud_verify = create_button("Verify cloud", RIGHT_COLUMN_LEFT + 120, CLOUD_GROUP_TOP + 54, CLOUD_BUTTON_WIDTH, CLOUD_BUTTON_HEIGHT, CONTROL_BUTTON_CLOUD_VERIFY); //So sanh SQLite va cloud
+  button_cloud_download = create_button("Download from cloud", RIGHT_COLUMN_LEFT + 260, CLOUD_GROUP_TOP + 54, CLOUD_BUTTON_WIDTH, CLOUD_BUTTON_HEIGHT, CONTROL_BUTTON_CLOUD_DOWNLOAD); //Tai 100 ban ghi theo bo loc
+} //Het ham create_cloud_controls
 
 static void create_history_controls(void){ //Cot phai: bo loc, thong ke, do thi, bang lich su
   char temperature_title[VALUE_TEXT_LENGTH]; //Tieu de cot nhiet do
@@ -490,6 +535,7 @@ static void create_history_controls(void){ //Cot phai: bo loc, thong ke, do thi,
   value_comparison_pairs = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18, 380); //Dong so cap
   value_comparison_temperature = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT, 380); //Dong chenh lech nhiet do
   value_comparison_humidity = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2, 380); //Dong chenh lech do am
+  create_cloud_controls(); //Khung Cloud
   chart_window = create_control(0, CHART_CLASS_NAME, "", 0, RIGHT_COLUMN_LEFT, CHART_TOP, 400, 300, CONTROL_CHART, font_normal); //Control do thi tu ve
   radio_table_measurements = create_control(0, "BUTTON", "Measurements", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, RIGHT_COLUMN_LEFT, CHART_TOP + 304, 110, 22, CONTROL_RADIO_TABLE_MEASUREMENTS, font_normal); //Nhom radio thu 2: bang ban ghi do
   radio_table_rejected = create_control(0, "BUTTON", "Rejected lines (latest 100)", BS_AUTORADIOBUTTON, RIGHT_COLUMN_LEFT + 116, CHART_TOP + 304, 200, 22, CONTROL_RADIO_TABLE_REJECTED, font_normal); //Bang dong bi loai
@@ -533,6 +579,30 @@ static bool create_controls(void){ //Tao toan bo control
   return control_creation_failed==false; //true neu tat ca tao duoc
 } //Het ham create_controls
 
+static void layout_cloud_controls(int right_left, int right_width){ //Khung Cloud: chu ben trai, 2 cot nut ben phai
+  int text_width; //Chieu rong vung chu
+  int second_column; //Bien trai cot nut thu 2
+  int first_column; //Bien trai cot nut thu 1
+  int row; //Chi so dong chu
+  HWND rows[4]; //4 dong chu
+
+  rows[0] = value_cloud_status; //Trang thai
+  rows[1] = value_cloud_account; //Tai khoan
+  rows[2] = value_cloud_counts; //So ban ghi
+  rows[3] = value_cloud_last_sync; //Lan dong bo cuoi
+  second_column = right_left + right_width - scale(12 + CLOUD_BUTTON_WIDTH); //Cot nut ben phai
+  first_column = second_column - scale(CLOUD_BUTTON_GAP + CLOUD_BUTTON_WIDTH); //Cot nut ben trai
+  text_width = first_column - right_left - scale(24); //Chu khong de len nut
+  MoveWindow(group_cloud, right_left, scale(CLOUD_GROUP_TOP), right_width, scale(CLOUD_GROUP_HEIGHT), TRUE); //Khung
+  for (row = 0; row<4; row++){ //Moi dong chu
+    MoveWindow(rows[row], right_left + scale(12), scale(CLOUD_GROUP_TOP + 18 + STATISTICS_ROW_HEIGHT*row), text_width, scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong chu
+  } //Het vong lap dong
+  MoveWindow(button_cloud_settings, first_column, scale(CLOUD_GROUP_TOP + 20), scale(CLOUD_BUTTON_WIDTH), scale(CLOUD_BUTTON_HEIGHT), TRUE); //Hang nut tren
+  MoveWindow(button_cloud_sync, second_column, scale(CLOUD_GROUP_TOP + 20), scale(CLOUD_BUTTON_WIDTH), scale(CLOUD_BUTTON_HEIGHT), TRUE); //Hang nut tren
+  MoveWindow(button_cloud_verify, first_column, scale(CLOUD_GROUP_TOP + 54), scale(CLOUD_BUTTON_WIDTH), scale(CLOUD_BUTTON_HEIGHT), TRUE); //Hang nut duoi
+  MoveWindow(button_cloud_download, second_column, scale(CLOUD_GROUP_TOP + 54), scale(CLOUD_BUTTON_WIDTH), scale(CLOUD_BUTTON_HEIGHT), TRUE); //Hang nut duoi
+} //Het ham layout_cloud_controls
+
 static void layout_controls(int client_width, int client_height){ //Bo tri lai cac control phu thuoc kich thuoc cua so
   RECT status_rectangle; //Vi tri thanh trang thai
   int status_height; //Chieu cao thanh trang thai
@@ -563,6 +633,7 @@ static void layout_controls(int client_width, int client_height){ //Bo tri lai c
   MoveWindow(value_comparison_pairs, comparison_left + scale(12), scale(STATISTICS_TOP + 18), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong so cap
   MoveWindow(value_comparison_temperature, comparison_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong chenh lech nhiet do
   MoveWindow(value_comparison_humidity, comparison_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong chenh lech do am
+  layout_cloud_controls(right_left, right_width); //Khung Cloud keo theo chieu rong cot phai
   chart_height = (bottom - chart_top)*CHART_HEIGHT_PERCENT/100; //Do thi chiem phan tren
   MoveWindow(chart_window, right_left, chart_top, right_width, chart_height, TRUE); //Do thi
   list_top = chart_top + chart_height + scale(4); //Hang chon bang nam ngay duoi do thi
@@ -1130,6 +1201,7 @@ static void update_connection_controls(void){ //Bat tat control theo trang thai 
   EnableWindow(button_set_advertising, can_send); //Nut Set
   EnableWindow(button_set_filter, can_send); //Nut Set
   EnableWindow(button_get_configuration, can_send); //Nut Get config
+  EnableWindow(button_reset_configuration, can_send); //Nut Reset config
   EnableWindow(button_set_sensor_mode, can_send); //Nut Set cam bien
   EnableWindow(button_set_display_mode, can_send); //Nut Set man hinh LCD
 } //Het ham update_connection_controls
@@ -1489,6 +1561,15 @@ static void handle_configuration(const protocol_configuration_t *configuration){
     reset_sequence_tracking(); //Cam bien vua bat lai se nhay sequence ma khong phai mat dong
   } //Het kiem tra doi che do
   known_sensor_mode = configuration->sensor_mode; //Nho che do moi
+  if (configuration_reset_pending){ //CONFIG ngay sau OK,RESET: o nhap va ComboBox phai hien gia tri mac dinh moi
+    configuration_reset_pending = false; //Ha co
+    SendMessage(combo_sensor_mode, CB_SETCURSEL, (WPARAM)(-1), 0); //Bo chon de dong ben duoi dien lai
+    SendMessage(combo_display_mode, CB_SETCURSEL, (WPARAM)(-1), 0); //Bo chon
+    SetWindowText(edit_period, ""); //Xoa de dong ben duoi dien lai
+    SetWindowText(edit_advertising, ""); //Xoa
+    SetWindowText(edit_filter, ""); //Xoa
+    set_status_message("Board configuration reset to defaults"); //Thong bao
+  } //Het kiem tra reset
   if (SendMessage(combo_sensor_mode, CB_GETCURSEL, 0, 0)==CB_ERR){ //ComboBox chua chon
     SendMessage(combo_sensor_mode, CB_SETCURSEL, (WPARAM)configuration->sensor_mode, 0); //Goi y gia tri hien tai, vi tri trung thu tu enum
   } //Het kiem tra ComboBox cam bien
@@ -1528,6 +1609,16 @@ static void handle_board_message(const protocol_line_t *parsed, const char *line
     set_status_text(STATUS_PART_BOARD, text); //O trang thai board
     return; //Xong, khong ghi de o thong bao cua nguoi dung
   } //Het kiem tra su kien cam bien
+  if ((parsed->type==PROTOCOL_LINE_STATUS) && (strcmp(parsed->message, PROTOCOL_STATUS_CONFIGURATION_LOADED)==0)){ //Board khoi dong va doc duoc cau hinh da luu
+    set_status_text(STATUS_PART_BOARD, "Board started: configuration loaded from flash"); //O trang thai board
+    log_append(DIRECTION_INFORMATION, "Board started with the configuration saved in flash (NVM3)"); //Ghi log
+    return; //Xong
+  } //Het kiem tra CONFIG LOADED
+  if ((parsed->type==PROTOCOL_LINE_STATUS) && (strcmp(parsed->message, PROTOCOL_STATUS_CONFIGURATION_DEFAULT)==0)){ //Board khoi dong ma chua co cau hinh luu
+    set_status_text(STATUS_PART_BOARD, "Board started: default configuration"); //O trang thai board
+    log_append(DIRECTION_INFORMATION, "Board started with the default configuration (nothing saved in flash yet)"); //Ghi log
+    return; //Xong
+  } //Het kiem tra CONFIG DEFAULT
   if (parsed->type==PROTOCOL_LINE_STATUS){ //STATUS khac
     snprintf(text, sizeof(text), "Status: %.300s", parsed->message); //Noi dung nguyen van
     set_status_text(STATUS_PART_BOARD, text); //O trang thai board
@@ -1579,6 +1670,12 @@ static void handle_received_line(const char *line, bool from_simulation){ //Xu l
       stop_waiting_for_response(); //Lenh dang cho da duoc tra loi
       snprintf(text, sizeof(text), "Board accepted %s", parsed.message); //Thong bao
       set_status_message(text); //Hien len
+      if (strcmp(parsed.message, PROTOCOL_RESET_ACCEPTED_TEXT)==0){ //Board da tra cau hinh ve mac dinh va luu flash
+        reset_sequence_tracking(); //Che do cam bien co the doi ve ALL
+        configuration_reset_pending = true; //Dong CONFIG firmware gui ngay sau se ghi de o nhap
+        log_append(DIRECTION_INFORMATION, "Board configuration reset to defaults, waiting for CONFIG"); //Ghi log
+        break; //Firmware tu gui CONFIG, khong can GET CONFIG
+      } //Het kiem tra OK,RESET
       if (strcmp(parsed.message, "SENSOR")==0){ //Vua doi cam bien
         reset_sequence_tracking(); //Cam bien vua bat lai se nhay sequence ma khong phai mat dong
       } //Het kiem tra OK,SENSOR
@@ -1796,6 +1893,7 @@ static void open_database(void){ //Mo measurements.db canh file .exe
     log_append(DIRECTION_INFORMATION, database_last_error()); //Ghi log
     return; //That bai
   } //Het kiem tra mo DB
+  snprintf(database_file_path, sizeof(database_file_path), "%s", path); //Thread dong bo mo ket noi rieng den cung file
   snprintf(text, sizeof(text), "Database: %s (schema version %d)", DATABASE_FILE_NAME, DATABASE_SCHEMA_VERSION); //Chi hien ten file, duong dan day du qua dai cho khung log
   log_append(DIRECTION_INFORMATION, text); //Ghi log
   if (database_upgrade_message()[0]!='\0'){ //Vua nang cap DB cu
@@ -1832,6 +1930,265 @@ static void discard_pending_lines(void){ //Giai phong cac dong con trong hang do
   } //Het vong lap hang doi
 } //Het ham discard_pending_lines
 
+static void set_text_if_changed(HWND control, const char *text){ //Chi doi chu khi khac de khong nhap nhay
+  char current[STATUS_TEXT_LENGTH]; //Chu dang hien
+
+  GetWindowText(control, current, sizeof(current)); //Chu cu
+  if (strcmp(current, text)!=0){ //Khac
+    SetWindowText(control, text); //Cap nhat
+  } //Het kiem tra
+} //Het ham set_text_if_changed
+
+static bool is_cloud_logged_in(void){ //Thread dong bo dang co phien dang nhap
+  return cloud_last_status.email[0]!='\0'; //Email rong la chua dang nhap
+} //Het ham is_cloud_logged_in
+
+static void update_cloud_status_line(void){ //Dong trang thai, dem nguoc khi Offline, goi moi giay
+  char text[STATUS_TEXT_LENGTH]; //Chuoi hien thi
+  ULONGLONG now = GetTickCount64(); //Bay gio
+  unsigned long remaining; //So giay con lai
+
+  if (cloud_last_status.state==CLOUD_STATE_OFFLINE){ //Dang cho thu lai
+    remaining = 0; //Mac dinh het gio
+    if (cloud_retry_deadline>now){ //Con thoi gian
+      remaining = (unsigned long)((cloud_retry_deadline - now + 999)/1000); //Lam tron len
+    } //Het kiem tra
+    if (remaining>0){ //Con dem nguoc
+      snprintf(text, sizeof(text), "Status: Offline - retry in %lu s", remaining); //Vi du "Offline - retry in 20 s"
+    } else { //Dang thu
+      snprintf(text, sizeof(text), "Status: Offline - retrying..."); //Thread dang gui lai
+    } //Het kiem tra con lai
+  } else { //Trang thai khac
+    snprintf(text, sizeof(text), "Status: %s", cloud_state_text(cloud_last_status.state)); //Vi du "Status: Online"
+  } //Het kiem tra Offline
+  set_text_if_changed(value_cloud_status, text); //Cap nhat
+} //Het ham update_cloud_status_line
+
+static void update_cloud_controls(void){ //Ghi 4 dong chu khung Cloud va bat tat nut
+  char text[STATUS_TEXT_LENGTH]; //Chuoi hien thi
+  bool logged_in = is_cloud_logged_in(); //Co phien
+
+  update_cloud_status_line(); //Dong trang thai
+  if (logged_in){ //Da dang nhap
+    snprintf(text, sizeof(text), "Account: %.200s    Device: %s", cloud_last_status.email, cloud_settings_current.device_id); //Email va thiet bi
+  } else { //Chua dang nhap
+    snprintf(text, sizeof(text), "Account: -    Device: %s", cloud_settings_current.device_id); //Chi thiet bi
+  } //Het kiem tra dang nhap
+  set_text_if_changed(value_cloud_account, text); //Cap nhat
+  if (cloud_last_status.counts_valid){ //Doc duoc SQLite
+    snprintf(text, sizeof(text), "Pending: %lld    Synced: %lld    Rejected by cloud: %lld", cloud_last_status.counts.pending, cloud_last_status.counts.synced, cloud_last_status.counts.rejected); //So ban ghi theo trang thai
+  } else { //Khong doc duoc
+    snprintf(text, sizeof(text), "Pending: -    Synced: -    Rejected by cloud: -"); //Dau gach
+  } //Het kiem tra so ban ghi
+  set_text_if_changed(value_cloud_counts, text); //Cap nhat
+  snprintf(text, sizeof(text), "Last sync: %s", (cloud_last_status.last_sync[0]!='\0') ? cloud_last_status.last_sync : "-"); //Lan gui thanh cong cuoi
+  set_text_if_changed(value_cloud_last_sync, text); //Cap nhat
+  EnableWindow(button_cloud_sync, (cloud_thread_running) && (logged_in)); //Sync now can phien
+  EnableWindow(button_cloud_verify, (cloud_thread_running) && (logged_in)); //Verify can phien
+  EnableWindow(button_cloud_download, (cloud_thread_running) && (logged_in)); //Download can phien
+  EnableWindow(button_cloud_settings, cloud_thread_running); //Thread khong chay thi khong dung duoc cloud
+  InvalidateRect(value_cloud_status, NULL, TRUE); //Ve lai de doi mau chu
+} //Het ham update_cloud_controls
+
+static bool cloud_status_color(HWND control, COLORREF *color){ //Mau chu dong trang thai cloud
+  if (control!=value_cloud_status){ //Khong phai dong trang thai
+    return false; //Mau mac dinh
+  } //Het kiem tra control
+  switch (cloud_last_status.state){ //Chon theo trang thai
+    case CLOUD_STATE_ONLINE: //Binh thuong
+    case CLOUD_STATE_SYNCING: //Dang gui
+      *color = COLOR_CLOUD_ONLINE; //Xanh
+      return true; //Dung mau rieng
+    case CLOUD_STATE_OFFLINE: //Mat mang
+    case CLOUD_STATE_LOGIN_REQUIRED: //Can dang nhap
+      *color = COLOR_CLOUD_PROBLEM; //Do
+      return true; //Dung mau rieng
+    default: //Not configured, Logging in
+      return false; //Mau mac dinh
+  } //Het switch trang thai
+} //Het ham cloud_status_color
+
+static void handle_cloud_status(const cloud_status_t *status){ //WM_APP_CLOUD_STATUS tu thread dong bo
+  cloud_state_t previous_state = cloud_last_status.state; //Trang thai truoc
+
+  char text[STATUS_TEXT_LENGTH]; //Thong bao thanh trang thai
+
+  cloud_last_status = *status; //Luu ban sao
+  if (status->state==CLOUD_STATE_OFFLINE){ //Dang cho thu lai
+    cloud_retry_deadline = GetTickCount64() + (ULONGLONG)status->retry_seconds*1000; //Moc dem nguoc
+    if (previous_state!=CLOUD_STATE_OFFLINE){ //Vua mat mang
+      set_status_message("Cloud offline, data kept in SQLite and uploaded later"); //Thanh trang thai
+    } //Het kiem tra vua mat mang
+    cloud_was_offline = true; //Nho de bao khi co mang lai
+  } else if (status->state==CLOUD_STATE_ONLINE){ //Gui xong, khong con loi
+    if (cloud_was_offline){ //Truoc do mat mang, trang thai di Offline -> Syncing -> Online
+      log_append(DIRECTION_CLOUD, "Cloud back online, offline queue uploaded"); //Ghi log
+      set_status_message("Cloud back online"); //Thanh trang thai
+      cloud_was_offline = false; //Da bao
+    } else if (previous_state==CLOUD_STATE_LOGGING_IN){ //Vua dang nhap xong
+      snprintf(text, sizeof(text), "Cloud login OK: %.200s", status->email); //Thong bao
+      set_status_message(text); //Thanh trang thai
+    } //Het kiem tra chuyen trang thai
+  } else if (status->state==CLOUD_STATE_LOGIN_REQUIRED){ //Can dang nhap
+    if (previous_state==CLOUD_STATE_LOGGING_IN){ //Dang nhap that bai, ly do da ghi log
+      set_status_message("Cloud login failed, see the log for the reason"); //Thanh trang thai
+    } else if ((previous_state==CLOUD_STATE_ONLINE) || (previous_state==CLOUD_STATE_SYNCING) || (previous_state==CLOUD_STATE_OFFLINE)){ //Mat phien, khong bao luc khoi dong
+      set_status_message("Cloud session expired: press Cloud settings and Login"); //Thanh trang thai
+    } //Het kiem tra trang thai truoc
+    cloud_was_offline = false; //Khong con hang doi dang cho mang
+  } //Het kiem tra trang thai
+  update_cloud_controls(); //Cap nhat khung Cloud
+} //Het ham handle_cloud_status
+
+static void handle_cloud_verify_result(const cloud_verify_result_t *result){ //WM_APP_CLOUD_VERIFY_RESULT: ghi log tung ngay roi hien bang
+  char text[STATUS_TEXT_LENGTH]; //Dong log
+  int mismatch_count = 0; //So ngay lech
+  int day; //Chi so ngay
+
+  for (day = 0; day<CLOUD_VERIFY_DAY_COUNT; day++){ //Moi ngay
+    if (result->days[day].cloud_count<0){ //Khong doc duoc cloud
+      continue; //Bo qua
+    } //Het kiem tra
+    if (result->days[day].cloud_count!=result->days[day].local_count){ //Lech
+      mismatch_count++; //Dem
+    } //Het kiem tra lech
+    snprintf(text, sizeof(text), "Verify %s: local %lld, cloud %lld, %s", result->days[day].day, result->days[day].local_count, result->days[day].cloud_count, (result->days[day].cloud_count==result->days[day].local_count) ? "OK" : "MISMATCH"); //1 dong moi ngay
+    log_append(DIRECTION_CLOUD, text); //Ghi log
+  } //Het vong lap ngay
+  if (result->success){ //Du 7 ngay
+    snprintf(text, sizeof(text), "Verify cloud (device %s): %d of %d day(s) mismatch", result->device_id, mismatch_count, CLOUD_VERIFY_DAY_COUNT); //Tong ket
+  } else { //Loi
+    snprintf(text, sizeof(text), "Verify cloud failed: %.400s", result->error); //Ly do
+  } //Het kiem tra ket qua
+  log_append(DIRECTION_CLOUD, text); //Ghi log
+  set_status_message(text); //Thanh trang thai
+  if (cloud_dialog_open){ //Dang mo hop thoai khac
+    return; //Chi ghi log, khong mo chong hop thoai
+  } //Het kiem tra hop thoai
+  cloud_dialog_open = true; //Danh dau
+  cloud_verify_dialog_show(main_window, font_normal, screen_dpi, result); //Bang ket qua
+  cloud_dialog_open = false; //Da dong
+} //Het ham handle_cloud_verify_result
+
+static void handle_cloud_download_result(const cloud_download_result_t *result){ //WM_APP_CLOUD_DOWNLOAD_RESULT: ghi log roi hien cua so ListView
+  char text[STATUS_TEXT_LENGTH]; //Dong log
+
+  if (result->success){ //Tai thanh cong
+    snprintf(text, sizeof(text), "Downloaded %d row(s) from cloud (device %s, %s, %s)", result->row_count, result->device_id, result->filter.range_label, (result->filter.sensor[0]!='\0') ? result->filter.sensor : "all sensors"); //Tom tat
+  } else { //Loi
+    snprintf(text, sizeof(text), "Download from cloud failed: %.400s", result->error); //Ly do
+  } //Het kiem tra ket qua
+  log_append(DIRECTION_CLOUD, text); //Ghi log
+  set_status_message(text); //Thanh trang thai
+  if (cloud_dialog_open){ //Dang mo hop thoai khac
+    return; //Chi ghi log
+  } //Het kiem tra hop thoai
+  cloud_dialog_open = true; //Danh dau
+  cloud_download_dialog_show(main_window, font_normal, screen_dpi, result); //Cua so ListView
+  cloud_dialog_open = false; //Da dong
+} //Het ham handle_cloud_download_result
+
+static void open_cloud_settings(void){ //Nut Cloud settings: sua cau hinh, luu file, dang nhap neu bam Login
+  cloud_settings_t edited = cloud_settings_current; //Ban sao de sua
+  char password[CLOUD_PASSWORD_LENGTH]; //Mat khau, chi giu trong bo nho
+  char error_text[CLOUD_ERROR_TEXT_LENGTH]; //Loi ghi file
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
+  cloud_settings_dialog_result_t result; //Nut da bam
+
+  if (cloud_dialog_open){ //Dang mo hop thoai khac
+    return; //Khong mo chong
+  } //Het kiem tra
+  cloud_dialog_open = true; //Danh dau
+  result = cloud_settings_dialog_show(main_window, font_normal, screen_dpi, &edited, password, sizeof(password)); //Hop thoai modal
+  cloud_dialog_open = false; //Da dong
+  if (result==CLOUD_SETTINGS_DIALOG_CANCELLED){ //Huy
+    SecureZeroMemory(password, sizeof(password)); //Xoa cho chac
+    return; //Khong doi gi
+  } //Het kiem tra huy
+  if (cloud_settings_save(&edited, error_text, sizeof(error_text))){ //Ghi cloud_settings.ini, khong co mat khau
+    log_append(DIRECTION_CLOUD, "Cloud settings saved to " CLOUD_SETTINGS_FILE_NAME " (password not saved)"); //Ghi log
+  } else { //Ghi loi, van dung cau hinh moi trong phien nay
+    set_status_error(error_text); //Bao loi
+    log_append(DIRECTION_CLOUD, error_text); //Ghi log
+  } //Het kiem tra ghi file
+  cloud_settings_current = edited; //Dung cau hinh moi
+  cloud_sync_update_settings(&edited); //Bao thread, doi project hoac tai khoan thi phai dang nhap lai
+  if (result==CLOUD_SETTINGS_DIALOG_LOGIN){ //Bam Login
+    if (cloud_sync_login(password)){ //Gui yeu cau cho thread
+      snprintf(text, sizeof(text), "Logging in to cloud as %.200s...", edited.email); //Thong bao
+      set_status_message(text); //Hien len
+      log_append(DIRECTION_CLOUD, text); //Ghi log
+    } else { //Mat khau qua dai hoac thread khong chay
+      set_status_error("Cannot start cloud login"); //Bao loi
+    } //Het kiem tra gui yeu cau
+  } //Het kiem tra Login
+  SecureZeroMemory(password, sizeof(password)); //Xoa mat khau khoi stack, thread da co ban sao rieng
+  update_cloud_controls(); //DeviceId co the da doi
+} //Het ham open_cloud_settings
+
+static void request_cloud_download(void){ //Nut Download from cloud: lay bo loc khoang thoi gian va cam bien cua khu History
+  cloud_download_filter_t filter; //Bo loc
+  char sensor_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang chon
+  const char *sensor = selected_sensor(sensor_buffer, sizeof(sensor_buffer)); //NULL la tat ca
+  LRESULT index = SendMessage(combo_range, CB_GETCURSEL, 0, 0); //Khoang dang chon
+  char text[STATUS_TEXT_LENGTH]; //Thong bao
+
+  memset(&filter, 0, sizeof(filter)); //Xoa cau truc
+  if ((index<0) || (index>=RANGE_OPTION_COUNT)){ //Chua chon
+    index = RANGE_DEFAULT_INDEX; //Mac dinh
+  } //Het kiem tra
+  snprintf(filter.range_label, sizeof(filter.range_label), "%s", RANGE_OPTIONS[index].label); //Chu hien thi
+  filter.range_seconds = RANGE_OPTIONS[index].seconds; //So giay, 0 la tat ca
+  if (sensor!=NULL){ //Chon 1 cam bien
+    snprintf(filter.sensor, sizeof(filter.sensor), "%s", sensor); //Ten cam bien
+  } //Het kiem tra cam bien
+  cloud_sync_request_download(&filter); //Gui yeu cau cho thread
+  snprintf(text, sizeof(text), "Downloading from cloud: %s, %s...", filter.range_label, (sensor!=NULL) ? sensor : "all sensors"); //Thong bao
+  set_status_message(text); //Hien len
+} //Het ham request_cloud_download
+
+static void start_cloud_sync(void){ //Doc cloud_settings.ini va tao thread dong bo
+  char error_text[CLOUD_ERROR_TEXT_LENGTH]; //Loi doc cau hinh
+
+  memset(&cloud_last_status, 0, sizeof(cloud_last_status)); //Chua co trang thai
+  cloud_last_status.state = CLOUD_STATE_NOT_CONFIGURED; //Mac dinh
+  if (cloud_settings_load(&cloud_settings_current, error_text, sizeof(error_text))==false){ //Khong lay duoc duong dan
+    log_append(DIRECTION_CLOUD, error_text); //Ghi log, ung dung van chay khong co cloud
+  } //Het kiem tra doc cau hinh
+  if (database_file_path[0]=='\0'){ //DB khong mo duoc
+    log_append(DIRECTION_CLOUD, "Cloud sync disabled: database is not open"); //Ghi log
+    update_cloud_controls(); //Tat nut
+    return; //Khong tao thread
+  } //Het kiem tra DB
+  cloud_thread_running = cloud_sync_start(main_window, database_file_path, &cloud_settings_current); //Tao thread
+  if (cloud_thread_running==false){ //Tao loi
+    set_status_error("Cannot start cloud sync thread"); //Bao loi
+    log_append(DIRECTION_CLOUD, "Cannot start cloud sync thread"); //Ghi log
+  } else if (cloud_settings_is_complete(&cloud_settings_current)){ //Da cau hinh
+    log_append(DIRECTION_CLOUD, "Cloud sync ready, press Cloud settings and Login to start uploading"); //Huong dan
+  } else { //Chua cau hinh
+    log_append(DIRECTION_CLOUD, "Cloud not configured: press Cloud settings (data is kept in SQLite meanwhile)"); //Huong dan
+  } //Het kiem tra tao thread
+  update_cloud_controls(); //Khung Cloud
+} //Het ham start_cloud_sync
+
+static void discard_cloud_messages(void){ //Giai phong thong diep cloud con trong hang doi khi dong cua so
+  MSG pending; //Thong diep con cho
+
+  while (PeekMessage(&pending, main_window, WM_APP_CLOUD_STATUS, WM_APP_CLOUD_DOWNLOAD_RESULT, PM_REMOVE)){ //4 loai thong diep lien tiep
+    free((void *)pending.lParam); //Moi loai deu la vung nho malloc
+  } //Het vong lap hang doi
+} //Het ham discard_cloud_messages
+
+static void confirm_reset_configuration(void){ //Nut Reset config: hoi lai roi gui RESET CONFIG
+  if (MessageBox(main_window, "Reset the board configuration (period, advertising, filter, sensors, LCD) to the factory defaults?", "Reset config", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2)!=IDYES){ //Mac dinh chon No de tranh bam nham
+    return; //Khong gui
+  } //Het kiem tra xac nhan
+  if (send_command(PROTOCOL_RESET_CONFIGURATION_TEXT)){ //Gui co khung $RESET CONFIG*7F
+    set_status_message("Sent: " PROTOCOL_RESET_CONFIGURATION_TEXT ", waiting for reply"); //Thong bao
+  } //Het kiem tra gui
+} //Het ham confirm_reset_configuration
+
 static bool handle_create(HWND window){ //Xu ly WM_CREATE
   main_window = window; //Luu handle de cac ham khac dung
   if (create_fonts()==false){ //Tao font loi
@@ -1850,6 +2207,7 @@ static bool handle_create(HWND window){ //Xu ly WM_CREATE
   seed_live_points(); //Nap diem Live tu DB
   refresh_history(); //Nap bang, thong ke, do thi
   update_connection_controls(); //Bat tat nut
+  start_cloud_sync(); //Thread dong bo Supabase
   if (SetTimer(window, TIMER_SENSOR_STATE, SENSOR_STATE_CHECK_MILLISECONDS, NULL)==0){ //Timer kiem tra "No data"
     set_status_error("SetTimer failed, sensor timeout check disabled"); //Bao loi, ung dung van chay
   } //Het kiem tra SetTimer
@@ -1920,6 +2278,23 @@ static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMA
         set_status_message("Requesting configuration..."); //Thong bao
       } //Het kiem tra gui
       break; //Het nut Get config
+    case CONTROL_BUTTON_RESET_CONFIGURATION: //Nut Reset config
+      confirm_reset_configuration(); //Hoi lai roi gui RESET CONFIG
+      break; //Het nut Reset config
+    case CONTROL_BUTTON_CLOUD_SETTINGS: //Nut Cloud settings
+      open_cloud_settings(); //Hop thoai cau hinh
+      break; //Het nut Cloud settings
+    case CONTROL_BUTTON_CLOUD_SYNC: //Nut Sync now
+      cloud_sync_request_sync(); //Gui ngay, bo qua thoi gian cho
+      set_status_message("Cloud sync requested"); //Thong bao
+      break; //Het nut Sync now
+    case CONTROL_BUTTON_CLOUD_VERIFY: //Nut Verify cloud
+      cloud_sync_request_verify(); //So sanh 7 ngay
+      set_status_message("Verifying cloud data for the last 7 days..."); //Thong bao
+      break; //Het nut Verify cloud
+    case CONTROL_BUTTON_CLOUD_DOWNLOAD: //Nut Download from cloud
+      request_cloud_download(); //Tai theo bo loc History
+      break; //Het nut Download
     case CONTROL_COMBO_RANGE: //ComboBox khoang thoi gian
     case CONTROL_COMBO_SENSOR: //ComboBox cam bien
       if (notification==CBN_SELCHANGE){ //Doi lua chon
@@ -1981,8 +2356,8 @@ static LRESULT CALLBACK main_window_procedure(HWND window, UINT message, WPARAM 
         SetBkColor((HDC)word_parameter, GetSysColor(COLOR_WINDOW)); //Nen chu mau trang
         return (LRESULT)GetSysColorBrush(COLOR_WINDOW); //Co to he thong, khong can xoa
       } //Het kiem tra khung log
-      if (sensor_cell_color((HWND)long_parameter, &text_color)){ //O cam bien can mau rieng
-        SetTextColor((HDC)word_parameter, text_color); //Xam khi "No data", do khi loi
+      if ((sensor_cell_color((HWND)long_parameter, &text_color)) || (cloud_status_color((HWND)long_parameter, &text_color))){ //O cam bien hoac dong trang thai cloud can mau rieng
+        SetTextColor((HDC)word_parameter, text_color); //Xam khi "No data", do khi loi, xanh khi cloud Online
         SetBkColor((HDC)word_parameter, GetSysColor(COLOR_BTNFACE)); //Nen giong cua so
         return (LRESULT)GetSysColorBrush(COLOR_BTNFACE); //Co to he thong, khong can xoa
       } //Het kiem tra o cam bien
@@ -1992,6 +2367,22 @@ static LRESULT CALLBACK main_window_procedure(HWND window, UINT message, WPARAM 
         handle_received_line((const char *)long_parameter, word_parameter==LINE_SOURCE_SIMULATION); //Xu ly dong
       } //Het kiem tra nguon
       free((char *)long_parameter); //Giai phong chuoi malloc ben gui
+      return 0; //Da xu ly
+    case WM_APP_CLOUD_STATUS: //Thread dong bo bao trang thai
+      handle_cloud_status((const cloud_status_t *)long_parameter); //Cap nhat khung Cloud
+      free((void *)long_parameter); //Giai phong vung nho thread cap phat
+      return 0; //Da xu ly
+    case WM_APP_CLOUD_LOG: //Thread dong bo gui 1 dong log
+      log_append(DIRECTION_CLOUD, (const char *)long_parameter); //Ghi vao log tho
+      free((void *)long_parameter); //Giai phong
+      return 0; //Da xu ly
+    case WM_APP_CLOUD_VERIFY_RESULT: //Ket qua Verify cloud
+      handle_cloud_verify_result((const cloud_verify_result_t *)long_parameter); //Ghi log, hien bang (hop thoai modal)
+      free((void *)long_parameter); //Giai phong sau khi hop thoai dong
+      return 0; //Da xu ly
+    case WM_APP_CLOUD_DOWNLOAD_RESULT: //Ket qua Download from cloud
+      handle_cloud_download_result((const cloud_download_result_t *)long_parameter); //Ghi log, hien cua so
+      free((void *)long_parameter); //Giai phong sau khi cua so dong
       return 0; //Da xu ly
     case WM_APP_SERIAL_DISCONNECTED: //Thread doc bao mat ket noi
       handle_serial_disconnected(word_parameter, (DWORD)long_parameter); //Tu ngat
@@ -2003,6 +2394,7 @@ static LRESULT CALLBACK main_window_procedure(HWND window, UINT message, WPARAM 
         reconnect_tick(); //Thu mo lai cong
       } else if (word_parameter==TIMER_SENSOR_STATE){ //Timer kiem tra cam bien
         refresh_sensor_states(); //Hien "No data" khi qua 3 chu ky
+        update_cloud_status_line(); //Dem nguoc "Offline - retry in N s"
       } else if (word_parameter==TIMER_COMMAND_RESPONSE){ //Het 1 s cho tra loi
         command_response_timeout(); //Bao "No response"
       } //Het kiem tra timer
@@ -2013,7 +2405,10 @@ static LRESULT CALLBACK main_window_procedure(HWND window, UINT message, WPARAM 
       KillTimer(window, TIMER_COMMAND_RESPONSE); //Dung cho tra loi lenh
       simulation_stop(); //Dung mo phong va timer cua no
       serial_port_close(); //Dung thread doc, dong cong
+      cloud_sync_stop(); //Bao thread dong bo dung va cho no ket thuc truoc khi dong DB
+      cloud_thread_running = false; //Da dung
       discard_pending_lines(); //Giai phong dong con trong hang doi
+      discard_cloud_messages(); //Giai phong thong diep cloud con trong hang doi
       database_close(); //Dong DB
       PostQuitMessage(0); //Bao vong lap thong diep ket thuc
       return 0; //Da xu ly
@@ -2040,7 +2435,7 @@ bool main_window_register(HINSTANCE instance){ //Dang ky lop cua so chinh va do 
   if (RegisterClass(&window_class)==0){ //Dang ky lop cua so voi Windows
     return false; //That bai
   } //Het kiem tra dang ky
-  return chart_register(instance); //Dang ky lop do thi
+  return (chart_register(instance)) && (cloud_dialogs_register(instance)); //Dang ky lop do thi va 3 lop hop thoai cloud
 } //Het ham main_window_register
 
 HWND main_window_create(HINSTANCE instance){ //Tao cua so chinh

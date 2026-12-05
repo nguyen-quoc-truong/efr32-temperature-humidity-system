@@ -20,11 +20,15 @@
 #define PROTOCOL_FILTER_MINIMUM 1 //So mau loc nho nhat, 1 la khong loc
 #define PROTOCOL_FILTER_MAXIMUM 10 //So mau loc lon nhat, bang MOVING_AVERAGE_MAXIMUM_WINDOW cua firmware
 #define PROTOCOL_GET_CONFIGURATION_TEXT "GET CONFIG" //Lenh hoi cau hinh hien tai
+#define PROTOCOL_RESET_CONFIGURATION_TEXT "RESET CONFIG" //Lenh tra cau hinh ve mac dinh, board tra OK,RESET roi CONFIG
+#define PROTOCOL_RESET_ACCEPTED_TEXT "RESET" //Noi dung dong OK tra loi lenh RESET CONFIG
+#define PROTOCOL_STATUS_CONFIGURATION_LOADED "CONFIG LOADED" //STATUS luc khoi dong: doc duoc cau hinh da luu trong flash
+#define PROTOCOL_STATUS_CONFIGURATION_DEFAULT "CONFIG DEFAULT" //STATUS luc khoi dong: chua luu hoac du lieu hong, dung mac dinh
 
 typedef enum{ //Cac loai dong board gui len
   PROTOCOL_LINE_DATA, //Dong du lieu DATA,<sequence>,<cam bien>,<nhiet do>,<do am>
   PROTOCOL_LINE_CONFIGURATION, //Dong cau hinh CONFIG,PERIOD=<ms>,ADV=<ms>,FILTER=<n>,SENSOR=<..>,DISPLAY=<..>
-  PROTOCOL_LINE_OK, //Lenh SET thanh cong: OK,<PERIOD|ADV|FILTER|SENSOR|DISPLAY>
+  PROTOCOL_LINE_OK, //Lenh thanh cong: OK,<PERIOD|ADV|FILTER|SENSOR|DISPLAY|RESET>
   PROTOCOL_LINE_ERROR, //Board bao loi: ERROR,<noi dung loi>
   PROTOCOL_LINE_STATUS, //Board bao trang thai: STATUS,<noi dung>, vi du STATUS,AHT20 CONNECTED
   PROTOCOL_LINE_INVALID_DATA, //Dong bat dau bang DATA nhung sai cu phap, message chua ly do
@@ -67,6 +71,7 @@ typedef enum{ //Cac loai lenh PC gui xuong, dung cho che do mo phong
   PROTOCOL_COMMAND_SET_SENSOR, //Lenh SET SENSOR <ALL|DHT22|AHT20>
   PROTOCOL_COMMAND_SET_DISPLAY, //Lenh SET DISPLAY <ALL|TEMPERATURE|HUMIDITY>
   PROTOCOL_COMMAND_GET_CONFIGURATION, //Lenh GET CONFIG
+  PROTOCOL_COMMAND_RESET_CONFIGURATION, //Lenh RESET CONFIG
   PROTOCOL_COMMAND_CHECKSUM_ERROR, //Lenh co khung nhung sai checksum, board tra ERROR,CHECKSUM
   PROTOCOL_COMMAND_UNKNOWN //Lenh sai cu phap
 } protocol_command_type_t; //Kieu lenh da phan tich

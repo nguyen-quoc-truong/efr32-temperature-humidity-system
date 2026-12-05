@@ -11,7 +11,7 @@ Course project 2026 - Computer Interfacing and Data Acquisition Practice
 ## Repository structure
 - `firmware/sensor_node` - Exercise 1: read sensors, LCD, UART to PC, BLE advertising
 - `firmware/mesh_*` - Exercise 3: BLE Mesh (provisioner, client, relay, server)
-- `pc_application` - Win32 GUI written in C, SQLite database
+- `pc_application` - Win32 GUI written in C, SQLite database, sync to Supabase (online PostgreSQL)
 - `documents` - report, images, videos
 
 ## Tools

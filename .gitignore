@@ -23,3 +23,5 @@ pc_application/build/
 # Simplicity Studio IDE state (regenerated automatically, file names too long for Windows Git)
 **/.pdm/
 **/.uceditor/
+# Cloud configuration of the PC application (project URL, key, email); copy from cloud_settings.example.ini
+cloud_settings.ini

@@ -20,6 +20,12 @@ Chức năng:
   bảng lịch sử, bảng dòng bị loại, đồ thị tự vẽ bằng GDI (mỗi cảm biến một cặp đường), xuất CSV.
 - Chế độ mô phỏng 2 cảm biến kèm lỗi giả (mất AHT20, CRC, dòng hỏng, sai checksum, mất 1 chu kỳ, giá trị vô lý, dòng lặp,
   lệnh hỏng hoặc bị mất) để thử khi chưa có board.
+- **Reset config**: gửi `RESET CONFIG`, board trả `OK,RESET` rồi `CONFIG,...` mặc định; lúc khởi động board báo cấu hình
+  lấy từ flash (`STATUS,CONFIG LOADED`) hay mặc định (`STATUS,CONFIG DEFAULT`).
+- **Đồng bộ lên Supabase** (PostgreSQL online) trên thread riêng: đăng nhập email/mật khẩu, tự làm mới token, gửi lô
+  100 bản ghi mỗi 5 s, mất mạng thì giữ dữ liệu trong SQLite và thử lại 5/10/20/40/60 s, bản ghi bị cloud từ chối được
+  đánh dấu riêng; **Verify cloud** so số bản ghi 7 ngày giữa SQLite và cloud; **Download from cloud** truy vấn có lọc
+  trên server. Xem [mục 6](#6-đồng-bộ-cloud-supabase).
 
 ## Cấu trúc thư mục
 
@@ -33,11 +39,17 @@ pc_application/
 │   ├── protocol.c/.h         Tách khung, kiểm checksum, phân tích dòng (DATA, CONFIG, OK, ERROR, STATUS), tạo lệnh có khung (không phụ thuộc Win32)
 │   ├── database.c/.h         SQLite: nâng cấp schema, kiểm tra giá trị, insert, thống kê, so sánh, lịch sử, xuất CSV
 │   ├── chart.c/.h            Control đồ thị "MeasurementChart" (GDI, double buffering, nhiều cảm biến)
-│   ├── simulation.c/.h       Chế độ mô phỏng DHT22 + AHT20
-│   ├── application_messages.h  WM_APP_SERIAL_LINE, WM_APP_SERIAL_DISCONNECTED, mã timer, ID control
+│   ├── simulation.c/.h       Chế độ mô phỏng DHT22 + AHT20 (nhớ cấu hình như flash, trả lời RESET CONFIG)
+│   ├── cloud_settings.c/.h   Đọc/ghi cloud_settings.ini (GetPrivateProfileString), kiểm tra URL và loại khóa
+│   ├── cloud_sync.c/.h       Thread đồng bộ Supabase: đăng nhập, refresh token, gửi lô, thử lại, Verify, Download
+│   ├── cloud_dialogs.c/.h    Hộp thoại Cloud settings, bảng Verify cloud, cửa sổ Download from cloud (không cần .rc)
+│   ├── http_client.c/.h      HTTPS bằng WinHTTP (timeout 10 s), trả mã HTTP, thân và Content-Range
+│   ├── json_writer.c/.h      Tạo JSON có escape và đọc chuỗi/số trong JSON phẳng, không dùng thư viện ngoài
+│   ├── application_messages.h  WM_APP_SERIAL_*, WM_APP_CLOUD_*, mã timer, ID control
 │   ├── application.rc        Nhúng manifest (tùy chọn)
 │   └── application.manifest  Bật giao diện Common Controls v6 và DPI aware
 ├── tests/protocol_test.c     Chương trình console kiểm thử protocol.c
+├── cloud_settings.example.ini  Mẫu cấu hình cloud (giá trị giả); file thật cloud_settings.ini nằm trong .gitignore
 └── build/                    Kết quả build (đã nằm trong .gitignore)
 ```
 
@@ -70,14 +82,14 @@ Task tùy chọn (Terminal → Run Task…):
   Trên một số máy `windres` báo `popen ... Access is denied`; khi đó bỏ qua task này, ứng dụng vẫn chạy đủ chức năng.
 - `Build temperature humidity monitor with manifest`: giống build mặc định nhưng link thêm manifest
   (control kiểu Windows 10/11 và tự co giãn theo DPI).
-- `Run protocol test`: build và chạy `tests/protocol_test.c` (in `147 tests, 0 failed`).
+- `Run protocol test`: build và chạy `tests/protocol_test.c` (in `153 tests, 0 failed`).
 
 ### Bằng dòng lệnh (PowerShell, đứng trong `pc_application`)
 
 ```powershell
 $env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
 if (-not (Test-Path build)) { New-Item -ItemType Directory build | Out-Null }
-gcc -std=c11 -Wall -Wextra -O2 -o build/temperature_humidity_monitor.exe src/*.c -mwindows -lsqlite3 -lcomctl32 -lcomdlg32 -lgdi32 -ladvapi32
+gcc -std=c11 -Wall -Wextra -O2 -o build/temperature_humidity_monitor.exe src/*.c -mwindows -lsqlite3 -lwinhttp -lcomctl32 -lcomdlg32 -lgdi32 -ladvapi32
 ```
 
 Thêm `-static` (như task VS Code) để file `.exe` không cần `libsqlite3-0.dll` khi chạy ngoài MSYS2.
@@ -92,7 +104,7 @@ gcc -std=c11 -Wall -Wextra -O2 -Isrc -o build/protocol_test.exe tests/protocol_t
 ### Chạy trên máy không cài MSYS2
 
 Với `-static`, file `.exe` chỉ phụ thuộc DLL hệ thống (`KERNEL32`, `USER32`, `GDI32`, `COMCTL32`, `comdlg32`,
-`ADVAPI32`) và `api-ms-win-crt-*` (Universal CRT có sẵn trên Windows 10/11). Kiểm tra:
+`ADVAPI32`, `WINHTTP`) và `api-ms-win-crt-*` (Universal CRT có sẵn trên Windows 10/11). Kiểm tra:
 
 ```powershell
 objdump -p build/temperature_humidity_monitor.exe | Select-String "DLL Name"
@@ -113,6 +125,11 @@ objdump -p build/temperature_humidity_monitor.exe | Select-String "DLL Name"
    **Sensors** (All, DHT22, AHT20) và **LCD display** (All, Temperature, Humidity) chọn trong ComboBox rồi nhấn **Set**
    bên cạnh; lần đầu nhận CONFIG thì ComboBox được chọn sẵn theo board.
    Khi board trả `OK,...`, ứng dụng tự gửi `GET CONFIG` để khung cấu hình luôn khớp với board.
+6. **Reset config** (trong Configure board): hỏi xác nhận (mặc định No), gửi `$RESET CONFIG*7F`. Board (firmware lưu cấu hình
+   trong NVM3) trả `$OK,RESET*7D` rồi tự gửi `$CONFIG,...` mặc định; ứng dụng không gửi thêm `GET CONFIG`, xóa các ô nhập
+   và ComboBox để chúng được điền lại theo CONFIG mới. Log ghi `Board configuration reset to defaults, waiting for CONFIG`.
+7. Lúc board khởi động: `$STATUS,CONFIG LOADED*XX` (cấu hình đọc từ flash) hiện `Board started: configuration loaded from flash`,
+   `$STATUS,CONFIG DEFAULT*XX` (flash trống hoặc hỏng) hiện `Board started: default configuration` ở ô trạng thái board.
 
 ### Gửi lệnh và chờ trả lời
 
@@ -141,8 +158,10 @@ Lỗi lệnh (`PERIOD OUT OF RANGE`, `ADV FAILED`, `FILTER OUT OF RANGE`, `UNKNO
 ### Thanh trạng thái
 
 4 ô: kết nối (`Connected to COM5`, `Reconnecting... (attempt 3)`, `Simulation mode`) · số bản ghi ·
-STATUS/ERROR gần nhất của board (`AHT20 connected`, `AHT20 not found`, `Board error: PERIOD OUT OF RANGE`, `Board restarted`) ·
-thông báo của ứng dụng (`Board accepted PERIOD`, `No response from board ...`, `Rejected "..." : checksum`).
+STATUS/ERROR gần nhất của board (`AHT20 connected`, `AHT20 not found`, `Board error: PERIOD OUT OF RANGE`, `Board restarted`,
+`Board started: configuration loaded from flash`) ·
+thông báo của ứng dụng (`Board accepted PERIOD`, `No response from board ...`, `Rejected "..." : checksum`,
+`Cloud login OK: ...`, `Cloud offline, data kept in SQLite and uploaded later`, `Cloud back online`, `Cloud session expired: ...`).
 
 ### Tự kết nối lại (Auto reconnect)
 
@@ -178,6 +197,10 @@ Tick **Simulation mode** (khi chưa kết nối cổng COM). Bộ mô phỏng g�
   `DATA,DHT22,...` (tên hợp lệ theo giao thức, không có dấu cách); cửa sổ chính thêm tiền tố vì biết dòng đến từ bộ mô phỏng
   (`word_parameter` của `WM_APP_SERIAL_LINE` là `LINE_SOURCE_SIMULATION`, dòng từ cổng COM mang số phiên ≥ 1).
 - Lệnh SET/GET được trả lời giống firmware; `SET PERIOD` đổi luôn chu kỳ tạo dữ liệu giả.
+- Bộ mô phỏng giả lập flash: mỗi `SET` thành công được "lưu", tắt rồi bật lại Simulation mode thì báo
+  `STATUS,CONFIG LOADED` và dùng lại cấu hình cũ (lần đầu là `STATUS,CONFIG DEFAULT`). `RESET CONFIG` trả `OK,RESET`
+  rồi `CONFIG,...` mặc định giống firmware.
+- Dữ liệu mô phỏng cũng được đồng bộ lên cloud (tên cảm biến có `SIMULATION`), nên thử được toàn bộ mục 6 khi chưa có board.
 
 ### Lịch sử, thống kê, so sánh, đồ thị
 
@@ -229,7 +252,8 @@ Chữ số hex thường (`*4b`) được chấp nhận như firmware (`isxdigit
 | Board → PC | `DATA,<sequence>,<sensor>,<temperature>,<humidity>` | Giá trị đã lọc, 1 chữ số thập phân, ví dụ `$DATA,15,DHT22,25.3,60.5*4B`. `sequence` là số thứ tự chu kỳ đo (uint32): DHT22 và AHT20 cùng chu kỳ có cùng sequence, tăng 1 mỗi chu kỳ, về 1 sau khi board reset |
 | Board → PC | `CONFIG,PERIOD=<ms>,ADV=<ms>,FILTER=<n>,SENSOR=<ALL\|DHT22\|AHT20>,DISPLAY=<ALL\|TEMPERATURE\|HUMIDITY>` | Gửi lúc khởi động và khi nhận `GET CONFIG`; 5 trường theo thứ tự bất kỳ |
 | Board → PC | `OK,<PERIOD\|ADV\|FILTER\|SENSOR\|DISPLAY>` | Lệnh SET thành công |
-| Board → PC | `STATUS,<message>` | Ví dụ `STATUS,AHT20 CONNECTED` |
+| Board → PC | `OK,RESET` | Đã khôi phục cấu hình mặc định và lưu flash, ngay sau đó board gửi `CONFIG,...` |
+| Board → PC | `STATUS,<message>` | Ví dụ `STATUS,AHT20 CONNECTED`; lúc khởi động `STATUS,CONFIG LOADED` hoặc `STATUS,CONFIG DEFAULT` |
 | Board → PC | `ERROR,<message>` | Lỗi cảm biến `AHT20 NOT FOUND`, `AHT20 CRC ERROR`, `AHT20 BUSY`, `DHT22 READ FAILED`; lỗi lệnh `PERIOD OUT OF RANGE`, `ADV FAILED`, `FILTER OUT OF RANGE`, `UNKNOWN COMMAND`, `CHECKSUM` (board nhận lệnh sai checksum) |
 | Board → PC | dòng không khung | Ví dụ `Sensor node started`: chỉ hiện trong log thô |
 | PC → Board | `SET PERIOD <ms>` | Chu kỳ đọc cảm biến, 2000–60000 |
@@ -238,6 +262,7 @@ Chữ số hex thường (`*4b`) được chấp nhận như firmware (`isxdigit
 | PC → Board | `SET SENSOR <ALL\|DHT22\|AHT20>` | Cảm biến board đọc; cảm biến bị tắt không gửi DATA |
 | PC → Board | `SET DISPLAY <ALL\|TEMPERATURE\|HUMIDITY>` | Nội dung màn hình LCD |
 | PC → Board | `GET CONFIG` | Hỏi cấu hình hiện tại |
+| PC → Board | `RESET CONFIG` | Khôi phục cấu hình mặc định (khung `$RESET CONFIG*7F`) |
 
 Lệnh dài nhất `$SET DISPLAY TEMPERATURE*54` có 27 ký tự, nhỏ hơn bộ đệm dòng 48 byte của firmware.
 
@@ -279,7 +304,8 @@ Thread đọc không chạm vào control giao diện. Khi Disconnect hoặc đó
 
 ## 5. Cơ sở dữ liệu
 
-File `measurements.db` nằm cùng thư mục với file `.exe`. Phiên bản schema lưu trong `PRAGMA user_version` (hiện là 1).
+File `measurements.db` nằm cùng thư mục với file `.exe`. Phiên bản schema lưu trong `PRAGMA user_version` (hiện là 2). DB mở ở chế độ `journal_mode=WAL` để thread đồng bộ
+(kết nối SQLite riêng, busy timeout 5 s) đọc/ghi cột `synced` trong lúc thread giao diện vẫn insert.
 
 ```sql
 CREATE TABLE IF NOT EXISTS measurements (
@@ -288,10 +314,12 @@ CREATE TABLE IF NOT EXISTS measurements (
   sensor TEXT NOT NULL,             -- DHT22, AHT20, SIMULATION DHT22...
   temperature REAL NOT NULL,        -- °C, chỉ lưu khi trong [-40, 85]
   humidity REAL NOT NULL,           -- %, chỉ lưu khi trong [0, 100]
-  sequence INTEGER                  -- số thứ tự chu kỳ đo từ dòng DATA; bản ghi của phiên bản cũ là NULL
+  sequence INTEGER,                 -- số thứ tự chu kỳ đo từ dòng DATA; bản ghi của phiên bản cũ là NULL
+  synced INTEGER NOT NULL DEFAULT 0 -- 0 chờ gửi cloud, 1 đã có trên cloud, 2 cloud từ chối (không gửi lại)
 );
 CREATE INDEX IF NOT EXISTS index_measurements_timestamp ON measurements(timestamp);
 CREATE UNIQUE INDEX IF NOT EXISTS index_measurements_unique ON measurements(sensor, timestamp);
+CREATE INDEX IF NOT EXISTS index_measurements_synced ON measurements(synced);
 CREATE TABLE IF NOT EXISTS rejected_measurements (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   timestamp TEXT NOT NULL,
@@ -311,9 +339,10 @@ CREATE TABLE IF NOT EXISTS events (
   hoặc sai khung có lý do `checksum`.
 - **Chống trùng**: `INSERT OR IGNORE` dựa trên chỉ mục UNIQUE `(sensor, timestamp)`; bản ghi bị bỏ qua được đếm
   và hiện ở `Duplicates ignored`. Timestamp có độ phân giải 1 s, PERIOD tối thiểu 2 s nên dữ liệu thật không bị mất.
-- **Nâng cấp DB cũ an toàn** (trong một transaction, lỗi thì ROLLBACK): thiếu cột `sequence` thì `ALTER TABLE ADD COLUMN`;
-  khi `user_version` < 1 thì xóa bản ghi trùng (giữ `id` nhỏ nhất) **trước** khi tạo chỉ mục UNIQUE; cuối cùng
-  `PRAGMA user_version=1`. Log ghi lại ví dụ `Database upgraded from schema 0 to 1: column sequence added, 2 duplicate row(s) removed`.
+- **Nâng cấp DB cũ an toàn** (trong một transaction, lỗi thì ROLLBACK): thiếu cột `sequence` hoặc `synced` thì
+  `ALTER TABLE ADD COLUMN` (bản ghi cũ có `synced = 0` nên sẽ được đẩy lên cloud); khi `user_version` < 1 thì xóa bản ghi
+  trùng (giữ `id` nhỏ nhất) **trước** khi tạo chỉ mục UNIQUE; tạo chỉ mục `synced`; cuối cùng `PRAGMA user_version=2`.
+  Log ghi lại ví dụ `Database upgraded from schema 1 to 2: column(s) added: synced, 0 duplicate row(s) removed`.
 - **So sánh cảm biến**: mỗi bản ghi DHT22 được JOIN với bản ghi AHT20 gần nhất lệch tối đa 1 s (cùng một lần đo;
   bằng nhau thì lấy bản ghi sau vì AHT20 gửi sau DHT22 80 ms), rồi tính `AVG(first.temperature - second.temperature)`.
 
@@ -327,9 +356,196 @@ sqlite3 build/measurements.db "PRAGMA user_version;"
 sqlite3 build/measurements.db "SELECT * FROM measurements ORDER BY id DESC LIMIT 10;"
 sqlite3 build/measurements.db "SELECT * FROM rejected_measurements ORDER BY id DESC LIMIT 10;"
 sqlite3 build/measurements.db "SELECT sensor, COUNT(*), AVG(temperature), AVG(humidity) FROM measurements GROUP BY sensor;"
+sqlite3 build/measurements.db "SELECT synced, COUNT(*) FROM measurements GROUP BY synced;"
 ```
 
-## 6. Xử lý sự cố
+## 6. Đồng bộ cloud (Supabase)
+
+Ứng dụng đẩy bảng `measurements` của SQLite lên bảng `public.measurements` trên Supabase qua REST (PostgREST),
+**chỉ dùng publishable/anon key** và quyền của user đã đăng nhập; Row Level Security bảo đảm mỗi user chỉ ghi và đọc
+dữ liệu của chính mình. SQLite luôn là nơi ghi đầu tiên: mất mạng hay chưa đăng nhập thì dữ liệu vẫn được lưu và chờ gửi.
+
+### 6.1. Tạo bảng trên Supabase
+
+1. Tạo project trên <https://supabase.com>. **Authentication → Users → Add user → Create new user**: nhập email và mật
+   khẩu, tick **Auto Confirm User** (nếu không, phải xác nhận email trước khi đăng nhập được).
+2. **SQL Editor → New query**, chạy:
+
+```sql
+create table public.measurements (
+  id          bigint generated always as identity primary key,
+  device_id   text        not null,                 -- DeviceId trong cloud_settings.ini
+  local_id    bigint      not null,                 -- id của bản ghi trong SQLite
+  sensor      text        not null,                 -- DHT22, AHT20, SIMULATION DHT22...
+  measured_at timestamptz not null,                 -- gửi dạng 2026-12-05T20:12:39+07:00
+  temperature real        not null check (temperature between -40 and 85),
+  humidity    real        not null check (humidity between 0 and 100),
+  sequence    bigint,                               -- NULL với bản ghi của phiên bản cũ
+  user_id     uuid        not null default auth.uid() references auth.users (id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  constraint measurements_device_local_unique unique (device_id, local_id)  -- gửi lại không tạo bản trùng
+);
+
+create index measurements_device_time_index on public.measurements (device_id, measured_at desc);
+
+alter table public.measurements enable row level security;
+
+create policy "Users insert own measurements" on public.measurements
+  for insert to authenticated
+  with check (user_id = (select auth.uid()));
+
+create policy "Users read own measurements" on public.measurements
+  for select to authenticated
+  using (user_id = (select auth.uid()));
+```
+
+Không có policy `update`/`delete`: ứng dụng chỉ thêm và đọc. Role `anon` (chưa đăng nhập) không có policy nào nên không đọc
+hay ghi được gì.
+
+3. **Project Settings → API Keys**: chép **Project URL** và **Publishable key** (`sb_publishable_...`; project cũ dùng
+   **anon public** key dạng `eyJ...`). **Không bao giờ** dùng secret key (`sb_secret_...`) hay `service_role` key: khóa
+   đó bỏ qua RLS. Ứng dụng kiểm tra và từ chối cả hai loại (giải mã phần payload của JWT để tìm `service_role`).
+
+### 6.2. Cấu hình `cloud_settings.ini`
+
+File nằm **cạnh file `.exe`** (ví dụ `build/cloud_settings.ini`), đọc/ghi bằng `GetPrivateProfileString`/
+`WritePrivateProfileString`. Cách dễ nhất: mở ứng dụng, bấm **Cloud settings**, điền rồi **Save** hoặc **Login** (ứng dụng
+tự ghi file). Hoặc chép `cloud_settings.example.ini` thành `build/cloud_settings.ini` rồi sửa:
+
+```ini
+[Cloud]
+Url=https://your-project-ref.supabase.co
+ApiKey=sb_publishable_REPLACE_WITH_YOUR_PUBLISHABLE_KEY
+Email=student@example.com
+DeviceId=LAB-PC-01
+```
+
+| Khóa | Ý nghĩa |
+|---|---|
+| `Url` | Project URL, bắt buộc `https://` (chỉ `http://localhost` và `http://127.0.0.1` được phép để thử với server giả lập) |
+| `ApiKey` | Publishable key hoặc anon key |
+| `Email` | User Supabase Auth |
+| `DeviceId` | Tên máy trên cloud (cột `device_id`), mặc định là tên máy tính |
+
+- **Mật khẩu không bao giờ được ghi xuống đĩa**: chỉ nhập trong ô Password (ẩn ký tự) rồi bấm **Login**; mật khẩu được gửi
+  một lần, bị xóa khỏi bộ nhớ (`SecureZeroMemory`) ngay sau đó. Access token và refresh token chỉ nằm trong bộ nhớ của thread
+  đồng bộ, không ghi vào file hay log. Vì vậy **mỗi lần mở ứng dụng phải Login lại** (Status `Login required`).
+- `cloud_settings.ini` đã nằm trong `.gitignore`; chỉ commit file mẫu `cloud_settings.example.ini`.
+
+### 6.3. Khung Cloud trên giao diện
+
+```
+Cloud (Supabase)
+Status: Online                                        [Cloud settings] [Sync now      ]
+Account: student@example.com   Device: LAB-PC-01      [Verify cloud  ] [Download from cloud]
+Pending: 0   Synced: 6620   Rejected by cloud: 1
+Last sync: 2026-12-05 20:17:36
+```
+
+| Status | Ý nghĩa |
+|---|---|
+| `Not configured` | Thiếu Url/ApiKey/Email trong cấu hình |
+| `Login required` (đỏ) | Chưa đăng nhập, đăng nhập sai, hoặc refresh token bị từ chối (phiên hết hạn, bị thu hồi) |
+| `Logging in...` | Đang gửi email/mật khẩu |
+| `Online` (xanh) | Đã đăng nhập, không còn gì để gửi hoặc đang chờ chu kỳ 5 s tiếp theo |
+| `Syncing` (xanh) | Đang gửi một lô |
+| `Offline - retry in N s` (đỏ) | Mất mạng, timeout hoặc server lỗi 5xx; N đếm ngược từng giây |
+
+`Pending`, `Synced`, `Rejected by cloud` là số bản ghi `synced = 0`, `1`, `2` trong SQLite. Sync now, Verify cloud và
+Download from cloud chỉ bấm được khi đã đăng nhập.
+
+### 6.4. Luồng đồng bộ
+
+```
+Thread giao diện                         Thread đồng bộ (cloud_sync.c, kết nối SQLite riêng)
+────────────────                         ─────────────────────────────────────────────────────
+DATA hợp lệ → INSERT (synced = 0)
+Login (mật khẩu) ─── yêu cầu + SetEvent ─▶ POST /auth/v1/token?grant_type=password
+                                           → access_token, refresh_token, expires_in (chỉ trong RAM)
+                                         ┌─▶ mỗi 5 s (hoặc Sync now):
+                                         │   token còn < 60 s → POST ...?grant_type=refresh_token
+                                         │   SELECT ≤ 100 bản ghi synced = 0 ORDER BY id
+                                         │   POST /rest/v1/measurements?on_conflict=device_id,local_id
+                                         │        Prefer: resolution=ignore-duplicates,return=minimal
+                                         │   ├─ 200/201  → UPDATE synced = 1 (1 transaction); còn tồn thì gửi
+                                         │   │             tiếp ngay, tối đa 10 lô liền rồi xử lý yêu cầu khác
+                                         │   ├─ 401      → refresh 1 lần rồi gửi lại; refresh bị từ chối → Login required
+                                         │   ├─ mất mạng, timeout, 408, 429, 5xx, 403
+                                         │   │           → Offline, chờ 5, 10, 20, 40, 60, 60... s (dữ liệu vẫn synced = 0)
+                                         │   └─ 4xx khác (ví dụ 400 vi phạm check)
+                                         │               → gửi lại từng bản ghi: bản ghi lỗi synced = 2 + log lỗi
+                                         │                 của Supabase, bản ghi tốt synced = 1
+                                         └── WaitForMultipleObjects(stop_event, wake_event, timeout)
+WM_APP_CLOUD_STATUS / LOG / VERIFY_RESULT / DOWNLOAD_RESULT ◀── PostMessage(cấu trúc malloc, bên nhận free)
+```
+
+- Thread đồng bộ **không chạm vào control** nào: chỉ `PostMessage` các thông điệp `WM_APP_CLOUD_*` mang dữ liệu cấp phát
+  bằng `malloc`, cửa sổ chính hiển thị rồi `free`. Dữ liệu dùng chung (cấu hình, yêu cầu) được bảo vệ bằng `CRITICAL_SECTION`.
+- `measured_at` gửi theo ISO 8601 kèm múi giờ máy tính (`2026-12-05T20:12:39+07:00` ở Việt Nam), `local_id` là `id`
+  của SQLite, `device_id` lấy từ cấu hình. Không gửi `id`, `user_id`, `created_at` (cloud tự điền).
+- Gửi lại một lô đã lên cloud (ví dụ mất mạng đúng lúc đang chờ trả lời) không tạo bản trùng nhờ
+  `UNIQUE(device_id, local_id)` + `resolution=ignore-duplicates`.
+- 403 được coi là lỗi tạm (thử lại) chứ không đánh dấu bị từ chối, vì 403 thường do cấu hình policy sai, không phải do dữ liệu:
+  sửa policy xong thì dữ liệu tự lên.
+- Khi đóng ứng dụng: `SetEvent(stop_event)`, `WaitForSingleObject` tối đa 15 s (mỗi yêu cầu HTTP có timeout 10 s), các thông
+  điệp còn trong hàng đợi được `free`, rồi mới đóng DB.
+
+### 6.5. Verify cloud (kiểm tra nhất quán)
+
+Với 7 ngày gần nhất (ngày theo giờ máy tính), so sánh:
+
+- **Local (synced)**: `SELECT substr(timestamp, 1, 10), COUNT(*) FROM measurements WHERE synced = 1 GROUP BY 1`.
+- **Cloud**: mỗi ngày một yêu cầu
+  `GET /rest/v1/measurements?select=id&device_id=eq.<DeviceId>&measured_at=gte.<ngày>T00:00:00+07:00&measured_at=lt.<ngày sau>T00:00:00+07:00`
+  với header `Prefer: count=exact` và `Range: 0-0`, lấy tổng sau dấu `/` của `Content-Range` (ví dụ `0-0/6521`).
+
+Kết quả hiện trong bảng `Date | Local (synced) | Cloud | Result` (`OK`, `MISMATCH`, `ERROR`) và ghi log từng ngày, ví dụ
+`Verify 2026-12-05: local 6521, cloud 6521, OK` và `Verify cloud (device LAB-PC-01): 0 of 7 day(s) mismatch`.
+Bản ghi `synced = 0` (chưa gửi) và `synced = 2` (bị từ chối) không được tính.
+
+### 6.6. Download from cloud (truy vấn có lọc trên server)
+
+Lấy **100 bản ghi mới nhất** của thiết bị này từ cloud, lọc ngay trên server theo **Range** và **Sensor** đang chọn ở khu History:
+
+```
+GET /rest/v1/measurements?select=measured_at,sensor,temperature,humidity,sequence,created_at
+    &device_id=eq.LAB-PC-01&measured_at=gte.2026-12-05T20%3A04%3A06%2B07%3A00&sensor=eq.SIMULATION%20AHT20
+    &order=measured_at.desc&limit=100
+```
+
+Giá trị trong query được mã hóa phần trăm (`+` của múi giờ thành `%2B`, dấu cách thành `%20`).
+(`Range = All` thì bỏ điều kiện `measured_at`, `All sensors` thì bỏ điều kiện `sensor`.) Kết quả hiện trong cửa sổ ListView:
+Time, Sensor, Temperature, Humidity, Sequence, Created at (cloud), giờ đổi về giờ máy tính.
+
+### 6.7. Cách thử
+
+1. **Đăng nhập**: Cloud settings → nhập mật khẩu sai → Login: log `Cloud login failed: HTTP 400: Invalid login credentials`,
+   Status `Login required`. Nhập đúng → `Cloud login OK: ... (token valid 3600 s)`, Status `Online`; `Pending` giảm dần về 0
+   (DB cũ nhiều bản ghi được gửi 10 lô liền mỗi chu kỳ). Kiểm tra `cloud_settings.ini` không có mật khẩu.
+2. **Mô phỏng**: tick Simulation mode, mỗi 5 s log `Cloud sync: N record(s) uploaded (local_id a..b)`. Trên Supabase:
+   **Table Editor → measurements** thấy các dòng `SIMULATION DHT22`/`SIMULATION AHT20`.
+3. **Mất mạng**: tắt Wi-Fi khoảng **1 phút**. Status `Offline - retry in N s` (đỏ, đếm ngược), log
+   `Cloud offline: Send request: server name not resolved (no internet?) (code 12007). Data kept in SQLite, retry in 5 s`, rồi 10, 20, 40 s; `Pending` tăng dần
+   (dữ liệu vẫn vào SQLite, đồ thị vẫn chạy). Bật Wi-Fi lại: chậm nhất sau một lần chờ (≤ 60 s) log
+   `Cloud back online, offline queue uploaded`, `Pending` về 0. Bấm **Verify cloud**: mọi ngày `OK`.
+4. **Bản ghi bị cloud từ chối**: đóng ứng dụng, chèn một bản ghi vượt check của cloud rồi mở lại và Login:
+   ```bash
+   sqlite3 build/measurements.db "INSERT INTO measurements(timestamp, sensor, temperature, humidity, sequence) VALUES (datetime('now','localtime'), 'TEST BAD', 99.0, 50.0, 1);"
+   ```
+   Log `Cloud rejected local_id N (TEST BAD ..., 99.0 C, 50.0 %): HTTP 400: new row for relation "measurements" violates
+   check constraint "measurements_temperature_check" (code 23514)`, `Rejected by cloud: 1`, các bản ghi khác vẫn lên.
+5. **Token hết hạn**: để ứng dụng chạy quá 1 giờ: log `Cloud token refreshed (valid 3600 s)` trước khi hết hạn; nếu server
+   vẫn trả 401 thì `Cloud request returned 401, refreshing token` rồi gửi lại. Đăng xuất phiên trên Supabase (hoặc đổi mật
+   khẩu user) → refresh bị từ chối → Status `Login required`, dữ liệu chờ trong SQLite.
+6. **Verify cloud** và **Download from cloud**: chọn Range `Last 10 minutes`, Sensor `SIMULATION AHT20`, bấm Download:
+   chỉ có bản ghi của cảm biến đó trong 10 phút, mới nhất trước.
+7. **Đóng ứng dụng** khi đang Offline hoặc đang gửi: cửa sổ đóng ngay (thread dừng trong thời gian timeout của yêu cầu đang chạy).
+
+> Xóa `measurements.db` thì `id` đếm lại từ 1: các `local_id` này đã có trên cloud nên bị bỏ qua như bản trùng và Verify
+> báo `MISMATCH`. Khi làm lại DB, đổi `DeviceId` (ví dụ `LAB-PC-01-B`) hoặc xóa dữ liệu cũ trên cloud:
+> `delete from public.measurements where device_id = 'LAB-PC-01';` (chạy trong SQL Editor).
+
+## 7. Xử lý sự cố
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
@@ -342,3 +558,9 @@ sqlite3 build/measurements.db "SELECT sensor, COUNT(*), AVG(temperature), AVG(hu
 | `No response from board to "..."` | Board không chạy firmware mới, đang reset, hoặc chọn nhầm cổng. Bấm **Get config** thử lại; xem log thô có dòng nào từ board không |
 | `Checksum errors` tăng nhanh | Nhiễu đường truyền, sai baud rate, hoặc firmware cũ chưa có khung (mọi dòng `DATA,...` không khung chỉ hiện trong log thô) |
 | Thanh trạng thái báo lỗi SQLite | File DB bị khóa hoặc thư mục không có quyền ghi; ứng dụng vẫn chạy nhưng không lưu |
+| `Cloud login failed: HTTP 400: Invalid login credentials` | Sai email/mật khẩu, hoặc user chưa xác nhận email (Authentication → Users) |
+| `HTTP 401: Invalid API key` | `ApiKey` sai project hoặc chép thiếu ký tự |
+| `Cloud offline: HTTP 403 ...` lặp lại | Policy RLS chưa tạo hoặc sai; xem lại SQL ở mục 6.1. Dữ liệu vẫn chờ trong SQLite |
+| `Cloud offline: ... server name not resolved (no internet?)` | Mất mạng hoặc sai `Url`; ứng dụng tự thử lại, tối đa 60 s một lần |
+| Verify báo `MISMATCH` (cloud ít hơn) | Đã xóa `measurements.db` nên `id` đếm lại từ 1 và trùng `local_id` cũ: cloud bỏ qua. Đổi `DeviceId` hoặc xóa dữ liệu cũ của thiết bị đó trên cloud |
+| Status `Login required` sau khi mở ứng dụng | Bình thường: mật khẩu và token không được lưu xuống đĩa, bấm Cloud settings → Login |

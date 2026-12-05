@@ -39,6 +39,14 @@
 #define CHANCE_COMMAND_CORRUPTED 8 //Khoang 1 trong 8 lenh coi nhu bi hong tren duong xuong, tra ERROR,CHECKSUM de PC gui lai
 #define CHANCE_COMMAND_IGNORED 20 //Khoang 1 trong 20 lenh coi nhu bi mat, khong tra loi de PC bao "No response"
 
+typedef struct{ //Cau hinh gia lap, giong system_configuration_t cua firmware
+  uint32_t period_milliseconds; //Chu ky doc
+  uint32_t advertising_interval_milliseconds; //Chu ky quang ba
+  uint32_t filter_window; //So mau loc
+  protocol_sensor_mode_t sensor_mode; //Cam bien dang doc
+  protocol_display_mode_t display_mode; //Noi dung LCD
+} simulated_configuration_t; //1 bo cau hinh
+
 typedef struct{ //Bo loc trung binh truot cua 1 cam bien, giong moving_average.c cua firmware
   double temperature_samples[PROTOCOL_FILTER_MAXIMUM]; //Bo dem vong mau nhiet do
   double humidity_samples[PROTOCOL_FILTER_MAXIMUM]; //Bo dem vong mau do am
@@ -46,6 +54,9 @@ typedef struct{ //Bo loc trung binh truot cua 1 cam bien, giong moving_average.c
   uint32_t position; //Vi tri ghi mau tiep theo
 } simulated_filter_t; //Trang thai bo loc
 
+static const simulated_configuration_t DEFAULT_CONFIGURATION = {DEFAULT_PERIOD_MILLISECONDS, DEFAULT_ADVERTISING_MILLISECONDS, DEFAULT_FILTER_WINDOW, PROTOCOL_SENSOR_MODE_ALL, PROTOCOL_DISPLAY_MODE_ALL}; //Cau hinh mac dinh giong SYSTEM_CONFIGURATION_DEFAULT
+static simulated_configuration_t saved_configuration; //Cau hinh "trong flash", giu qua cac lan bat tat mo phong trong 1 lan chay ung dung
+static bool configuration_saved = false; //Da co cau hinh luu, false thi lan bat sau bao CONFIG DEFAULT
 static HWND notify_window = NULL; //Cua so nhan dong gia
 static bool running = false; //Dang mo phong
 static uint32_t period_milliseconds = DEFAULT_PERIOD_MILLISECONDS; //Chu ky doc gia lap
@@ -91,6 +102,23 @@ static void post_configuration(void){ //Gui dong CONFIG giong uart_protocol_send
   snprintf(payload, sizeof(payload), "CONFIG,PERIOD=%lu,ADV=%lu,FILTER=%lu,SENSOR=%s,DISPLAY=%s", (unsigned long)period_milliseconds, (unsigned long)advertising_interval_milliseconds, (unsigned long)filter_window, protocol_sensor_mode_name(sensor_mode), protocol_display_mode_name(display_mode)); //Du 5 thong so giong firmware
   post_frame(payload); //Gui co khung
 } //Het ham post_configuration
+
+static void save_configuration(void){ //Luu cau hinh hien tai vao "flash", giong save_configuration cua firmware
+  saved_configuration.period_milliseconds = period_milliseconds; //Chu ky doc
+  saved_configuration.advertising_interval_milliseconds = advertising_interval_milliseconds; //Chu ky quang ba
+  saved_configuration.filter_window = filter_window; //So mau loc
+  saved_configuration.sensor_mode = sensor_mode; //Cam bien dang doc
+  saved_configuration.display_mode = display_mode; //Noi dung LCD
+  configuration_saved = true; //Lan bat sau bao CONFIG LOADED
+} //Het ham save_configuration
+
+static void load_configuration(const simulated_configuration_t *configuration){ //Ap dung 1 bo cau hinh vao bien dang chay
+  period_milliseconds = configuration->period_milliseconds; //Chu ky doc
+  advertising_interval_milliseconds = configuration->advertising_interval_milliseconds; //Chu ky quang ba
+  filter_window = configuration->filter_window; //So mau loc
+  sensor_mode = configuration->sensor_mode; //Cam bien dang doc
+  display_mode = configuration->display_mode; //Noi dung LCD
+} //Het ham load_configuration
 
 static void post_damaged_frame(const char *payload){ //Gui ban tin co 1 ky tu bi doi sau khi da tinh checksum, PC phai bao sai checksum
   char line[SIMULATION_LINE_LENGTH]; //Dong da them khung
@@ -252,11 +280,11 @@ static void generate_second_sensor(void){ //Doc ket qua AHT20 sau 80 ms
 bool simulation_start(HWND window){ //Bat mo phong
   notify_window = window; //Cua so nhan dong gia
   srand((unsigned int)GetTickCount()); //Moi lan chay ra chuoi ngau nhien khac
-  period_milliseconds = DEFAULT_PERIOD_MILLISECONDS; //Cau hinh mac dinh nhu board vua khoi dong
-  advertising_interval_milliseconds = DEFAULT_ADVERTISING_MILLISECONDS; //Chu ky quang ba mac dinh
-  filter_window = DEFAULT_FILTER_WINDOW; //So mau loc mac dinh
-  sensor_mode = PROTOCOL_SENSOR_MODE_ALL; //Doc ca 2 cam bien
-  display_mode = PROTOCOL_DISPLAY_MODE_ALL; //LCD hien ca nhiet do va do am
+  if (configuration_saved){ //Lan bat truoc da doi cau hinh, giong configuration_storage_load thanh cong
+    load_configuration(&saved_configuration); //Dung cau hinh da luu
+  } else { //Lan dau chay
+    load_configuration(&DEFAULT_CONFIGURATION); //Dung mac dinh
+  } //Het kiem tra cau hinh luu
   measurement_sequence = 0; //Board vua khoi dong, chu ky dau co sequence 1
   sequence_skipped = false; //Chua gia lap bo qua sequence
   raw_temperature = TEMPERATURE_START; //Nhiet do ban dau
@@ -269,6 +297,11 @@ bool simulation_start(HWND window){ //Bat mo phong
   } //Het kiem tra SetTimer
   running = true; //Danh dau dang chay
   post_line("Simulation started"); //Dong khong khung giong "Sensor node started" cua firmware, PC chi hien trong log
+  if (configuration_saved){ //Giong app_init cua firmware
+    post_frame("STATUS," PROTOCOL_STATUS_CONFIGURATION_LOADED); //Doc duoc cau hinh da luu
+  } else { //Chua luu lan nao
+    post_frame("STATUS," PROTOCOL_STATUS_CONFIGURATION_DEFAULT); //Dung mac dinh
+  } //Het kiem tra cau hinh luu
   second_sensor_available = true; //Luc khoi dong coi nhu AHT20 da cam, mat ket noi se gia lap sau
   second_sensor_last_attempt = GetTickCount(); //Lan khoi tao dau tien
   post_frame("STATUS," SECOND_SENSOR_NAME " CONNECTED"); //try_initialize_aht20 thanh cong trong app_init
@@ -323,6 +356,7 @@ void simulation_handle_command(const char *command){ //Tra loi lenh co khung gio
       } else { //Hop le
         period_milliseconds = parsed.value; //Luu chu ky moi
         if (start_period_timer()){ //Chay lai timer voi chu ky moi giong sl_sleeptimer_start_periodic_timer_ms
+          save_configuration(); //Luu vao "flash"
           post_frame("OK,PERIOD"); //Bao thanh cong
         } else { //Khong dat duoc timer
           post_frame("ERROR,PERIOD TIMER FAILED"); //Bao loi thay vi gia vo thanh cong
@@ -334,6 +368,7 @@ void simulation_handle_command(const char *command){ //Tra loi lenh co khung gio
         post_frame("ERROR,ADV FAILED"); //Firmware bao ADV FAILED khi ble_advertising_set_interval loi
       } else { //Hop le
         advertising_interval_milliseconds = parsed.value; //Luu chu ky quang ba moi
+        save_configuration(); //Luu vao "flash"
         post_frame("OK,ADV"); //Bao thanh cong
       } //Het kiem tra pham vi
       break; //Het lenh SET ADV
@@ -343,20 +378,34 @@ void simulation_handle_command(const char *command){ //Tra loi lenh co khung gio
       } else { //Hop le
         filter_window = parsed.value; //Luu so mau moi
         reset_filters(); //Firmware khoi tao lai ca 4 bo loc khi doi so mau
+        save_configuration(); //Luu vao "flash"
         post_frame("OK,FILTER"); //Bao thanh cong
       } //Het kiem tra pham vi
       break; //Het lenh SET FILTER
     case PROTOCOL_COMMAND_SET_SENSOR: //Lenh SET SENSOR <ALL|DHT22|AHT20>
       sensor_mode = (protocol_sensor_mode_t)parsed.value; //protocol_parse_command da kiem tra ten hop le
+      save_configuration(); //Luu vao "flash"
       post_frame("OK,SENSOR"); //Bao thanh cong
       break; //Het lenh SET SENSOR
     case PROTOCOL_COMMAND_SET_DISPLAY: //Lenh SET DISPLAY <ALL|TEMPERATURE|HUMIDITY>
       display_mode = (protocol_display_mode_t)parsed.value; //Mo phong khong co LCD, chi nho de tra trong CONFIG
+      save_configuration(); //Luu vao "flash"
       post_frame("OK,DISPLAY"); //Bao thanh cong
       break; //Het lenh SET DISPLAY
     case PROTOCOL_COMMAND_GET_CONFIGURATION: //Lenh GET CONFIG
       post_configuration(); //Gui cau hinh hien tai
       break; //Het lenh GET CONFIG
+    case PROTOCOL_COMMAND_RESET_CONFIGURATION: //Lenh RESET CONFIG
+      load_configuration(&DEFAULT_CONFIGURATION); //Tra ve gia tri mac dinh
+      reset_filters(); //apply_configuration cua firmware khoi tao lai bo loc
+      if (start_period_timer()==false){ //Timer chu ky theo chu ky mac dinh
+        post_frame("ERROR,PERIOD TIMER FAILED"); //Bao loi thay vi gia vo thanh cong
+        break; //Khong bao OK
+      } //Het kiem tra SetTimer
+      save_configuration(); //Luu mac dinh vao "flash", lan bat sau bao CONFIG LOADED
+      post_frame("OK," PROTOCOL_RESET_ACCEPTED_TEXT); //Bao thanh cong
+      post_configuration(); //Firmware gui CONFIG ngay sau OK,RESET
+      break; //Het lenh RESET CONFIG
     case PROTOCOL_COMMAND_CHECKSUM_ERROR: //Lenh sai checksum hoac sai khung
       post_frame("ERROR,CHECKSUM"); //PC se gui lai lenh
       break; //Het lenh sai checksum

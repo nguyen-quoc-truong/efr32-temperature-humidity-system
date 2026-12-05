@@ -603,6 +603,8 @@ bool protocol_parse_command(const char *line, protocol_command_t *command){ //Ph
     command->type = PROTOCOL_COMMAND_SET_DISPLAY; //Lenh chon noi dung LCD
   } else if (strcmp(upper, PROTOCOL_GET_CONFIGURATION_TEXT)==0){ //Lenh hoi cau hinh
     command->type = PROTOCOL_COMMAND_GET_CONFIGURATION; //Lenh GET CONFIG
+  } else if (strcmp(upper, PROTOCOL_RESET_CONFIGURATION_TEXT)==0){ //Lenh tra cau hinh ve mac dinh
+    command->type = PROTOCOL_COMMAND_RESET_CONFIGURATION; //Lenh RESET CONFIG
   } //Het phan loai lenh
   return command->type!=PROTOCOL_COMMAND_UNKNOWN; //true neu nhan ra lenh
 } //Het ham protocol_parse_command

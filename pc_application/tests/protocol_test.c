@@ -174,6 +174,7 @@ static void test_message_lines(void){ //Thu cac dong OK, ERROR va STATUS
   check(message_line_is("OK,ADV", PROTOCOL_LINE_OK, "ADV"), "OK,ADV"); //Lenh SET ADV thanh cong
   check(message_line_is("OK,SENSOR", PROTOCOL_LINE_OK, "SENSOR"), "OK,SENSOR"); //Lenh SET SENSOR thanh cong
   check(message_line_is("OK,DISPLAY", PROTOCOL_LINE_OK, "DISPLAY"), "OK,DISPLAY"); //Lenh SET DISPLAY thanh cong
+  check(message_line_is("OK,RESET", PROTOCOL_LINE_OK, PROTOCOL_RESET_ACCEPTED_TEXT), "OK,RESET"); //Lenh RESET CONFIG thanh cong
   check(message_line_is("ERROR,CHECKSUM", PROTOCOL_LINE_ERROR, "CHECKSUM"), "ERROR,CHECKSUM"); //Board nhan lenh sai checksum
   check(message_line_is("ERROR,PERIOD OUT OF RANGE", PROTOCOL_LINE_ERROR, "PERIOD OUT OF RANGE"), "ERROR,PERIOD OUT OF RANGE"); //Loi pham vi
   check(message_line_is("ERROR,DHT22 READ FAILED", PROTOCOL_LINE_ERROR, "DHT22 READ FAILED"), "ERROR,DHT22 READ FAILED"); //Loi doc cam bien
@@ -181,6 +182,8 @@ static void test_message_lines(void){ //Thu cac dong OK, ERROR va STATUS
   check(message_line_is("ERROR,AHT20 CRC ERROR", PROTOCOL_LINE_ERROR, "AHT20 CRC ERROR"), "ERROR,AHT20 CRC ERROR"); //Sai CRC
   check(message_line_is("STATUS,AHT20 CONNECTED", PROTOCOL_LINE_STATUS, "AHT20 CONNECTED"), "STATUS,AHT20 CONNECTED"); //Loai dong moi
   check(message_line_is("STATUS,BOARD READY", PROTOCOL_LINE_STATUS, "BOARD READY"), "STATUS with other content"); //Noi dung STATUS bat ky
+  check(message_line_is("STATUS,CONFIG LOADED", PROTOCOL_LINE_STATUS, PROTOCOL_STATUS_CONFIGURATION_LOADED), "STATUS,CONFIG LOADED"); //Board doc duoc cau hinh tu flash
+  check(message_line_is("STATUS,CONFIG DEFAULT", PROTOCOL_LINE_STATUS, PROTOCOL_STATUS_CONFIGURATION_DEFAULT), "STATUS,CONFIG DEFAULT"); //Board dung cau hinh mac dinh
   check(framed_line_is_other("OK,"), "OK without message"); //Khong co noi dung
   check(framed_line_is_other("ERROR"), "ERROR without comma"); //Thieu dau phay
   check(framed_line_is_other("STATUS,"), "STATUS without message"); //Khong co noi dung
@@ -326,6 +329,8 @@ static void test_command_parser(void){ //Thu phan tich lenh dung cho mo phong
   check((protocol_parse_command("SET PERIOD 5000", &command)) && (command.type==PROTOCOL_COMMAND_SET_PERIOD) && (command.value==5000), "Command SET PERIOD"); //Lenh chuan
   check((protocol_parse_command("SET FILTER 3", &command)) && (command.type==PROTOCOL_COMMAND_SET_FILTER) && (command.value==3), "Command SET FILTER"); //Lenh chuan
   check((protocol_parse_command("get config", &command)) && (command.type==PROTOCOL_COMMAND_GET_CONFIGURATION), "Command get config"); //Hoi cau hinh
+  check((protocol_parse_command("reset config", &command)) && (command.type==PROTOCOL_COMMAND_RESET_CONFIGURATION), "Command reset config"); //Tra cau hinh ve mac dinh
+  check((protocol_parse_command("RESET CONFIG NOW", &command)==false) && (command.type==PROTOCOL_COMMAND_UNKNOWN), "Command reset config with extra text"); //Firmware so sanh ca dong
   check((protocol_parse_command("SET PERIOD 99999999999", &command)) && (command.value==UINT32_MAX), "Command overflow becomes UINT32_MAX"); //Giong strtoul firmware
   check(protocol_parse_command("SET PERIOD", &command)==false, "Command missing value"); //Thieu so
   check(protocol_parse_command("HELLO", &command)==false, "Command unknown"); //Lenh la
@@ -347,6 +352,7 @@ static void test_command_round_trip(void){ //Lenh PC tao ra phai duoc bo phan ti
   check((protocol_build_display_command(PROTOCOL_DISPLAY_MODE_TEMPERATURE, command, sizeof(command))) && (protocol_build_frame(command, framed, sizeof(framed))) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_SET_DISPLAY) && (parsed.value==PROTOCOL_DISPLAY_MODE_TEMPERATURE), "Round trip SET DISPLAY TEMPERATURE"); //Lenh dai nhat van vua bo dem
   check((protocol_build_set_command(PROTOCOL_PARAMETER_ADVERTISING, 10240, command, sizeof(command))) && (protocol_build_frame(command, framed, sizeof(framed))) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_SET_ADVERTISING) && (parsed.value==10240), "Round trip SET ADV 10240"); //Lenh SET so
   check((protocol_build_frame(PROTOCOL_GET_CONFIGURATION_TEXT, framed, sizeof(framed))) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_GET_CONFIGURATION), "Round trip GET CONFIG"); //Lenh hoi cau hinh
+  check((protocol_build_frame(PROTOCOL_RESET_CONFIGURATION_TEXT, framed, sizeof(framed))) && (strcmp(framed, "$RESET CONFIG*7F")==0) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_RESET_CONFIGURATION), "Round trip RESET CONFIG"); //Lenh co khung, checksum tinh tay
 } //Het ham test_command_round_trip
 
 int main(void){ //Chay tat ca phep thu

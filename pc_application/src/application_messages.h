@@ -5,6 +5,10 @@
 
 #define WM_APP_SERIAL_LINE (WM_APP + 1) //Nhan du 1 dong, word_parameter la so phien cong COM hoac LINE_SOURCE_SIMULATION, long_parameter la chuoi cap phat bang malloc, nguoi nhan phai free
 #define WM_APP_SERIAL_DISCONNECTED (WM_APP + 2) //Thread doc bao cong COM loi, word_parameter la so phien, long_parameter la ma loi Win32
+#define WM_APP_CLOUD_STATUS (WM_APP + 3) //Thread dong bo bao trang thai, long_parameter la cloud_status_t cap phat bang malloc, nguoi nhan phai free
+#define WM_APP_CLOUD_LOG (WM_APP + 4) //Thread dong bo gui 1 dong log, long_parameter la chuoi cap phat bang malloc, nguoi nhan phai free
+#define WM_APP_CLOUD_VERIFY_RESULT (WM_APP + 5) //Ket qua Verify cloud, long_parameter la cloud_verify_result_t cap phat bang malloc, nguoi nhan phai free
+#define WM_APP_CLOUD_DOWNLOAD_RESULT (WM_APP + 6) //Ket qua Download from cloud, long_parameter la cloud_download_result_t cap phat bang malloc, nguoi nhan phai free
 
 #define LINE_SOURCE_SIMULATION 0 //word_parameter cua dong do bo mo phong gui, so phien cong COM luon tu 1 tro len
 
@@ -30,6 +34,7 @@
 #define CONTROL_BUTTON_GET_CONFIGURATION 1114 //Nut gui GET CONFIG
 #define CONTROL_BUTTON_SET_SENSOR_MODE 1115 //Nut gui SET SENSOR
 #define CONTROL_BUTTON_SET_DISPLAY_MODE 1116 //Nut gui SET DISPLAY
+#define CONTROL_BUTTON_RESET_CONFIGURATION 1117 //Nut gui RESET CONFIG
 #define CONTROL_EDIT_LOG 1201 //Khung log tho
 #define CONTROL_COMBO_RANGE 1301 //ComboBox chon khoang thoi gian
 #define CONTROL_COMBO_SENSOR 1302 //ComboBox chon cam bien
@@ -43,5 +48,9 @@
 #define CONTROL_RADIO_TABLE_MEASUREMENTS 1404 //Bang hien ban ghi do
 #define CONTROL_RADIO_TABLE_REJECTED 1405 //Bang hien dong bi loai
 #define CONTROL_STATUS_BAR 1501 //Thanh trang thai
+#define CONTROL_BUTTON_CLOUD_SETTINGS 1601 //Nut mo hop thoai Cloud settings
+#define CONTROL_BUTTON_CLOUD_SYNC 1602 //Nut Sync now
+#define CONTROL_BUTTON_CLOUD_VERIFY 1603 //Nut Verify cloud
+#define CONTROL_BUTTON_CLOUD_DOWNLOAD 1604 //Nut Download from cloud
 
 #endif //Het APPLICATION_MESSAGES_H
