@@ -272,7 +272,7 @@ static bool parse_configuration_line(char *fields[], size_t field_count, protoco
   size_t index; //Chi so truong
   uint32_t value; //Gia tri vua doc
 
-    if ((field_count!=CONFIGURATION_FIELD_COUNT) && (field_count!=CONFIGURATION_FIELD_COUNT_WITH_BLE)){ //6 truong (firmware cu) hoac 7 truong (co BLE)
+  if ((field_count!=CONFIGURATION_FIELD_COUNT) && (field_count!=CONFIGURATION_FIELD_COUNT_WITH_BLE)){ //6 truong (firmware cu) hoac 7 truong (co BLE)
     return false; //Sai cu phap
   } //Het kiem tra so truong
   for (index = 1; index<field_count; index++){ //Duyet 5 truong sau CONFIG, chap nhan moi thu tu

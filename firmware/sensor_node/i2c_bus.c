@@ -39,8 +39,8 @@ void i2c_bus_init(void){
   bus_recover(); //Giai phong bus neu dang bi treo
   GPIO_PinModeSet(I2C_BUS_SCL_PORT, I2C_BUS_SCL_PIN, gpioModeWiredAndPullUpFilter, 1); //SCL open-drain, keo len noi, loc nhieu
   GPIO_PinModeSet(I2C_BUS_SDA_PORT, I2C_BUS_SDA_PIN, gpioModeWiredAndPullUpFilter, 1); //SDA open-drain, keo len noi, loc nhieu
-  GPIO->I2CROUTE[0].SCLROUTE = ((uint32_t)I2C_BUS_SCL_PORT<<_GPIO_I2C_SCLROUTE_PORT_SHIFT) | ((uint32_t)I2C_BUS_SCL_PIN<<_GPIO_I2C_SCLROUTE_PIN_SHIFT); //Noi tin hieu SCL cua I2C0 ra PC04
-  GPIO->I2CROUTE[0].SDAROUTE = ((uint32_t)I2C_BUS_SDA_PORT<<_GPIO_I2C_SDAROUTE_PORT_SHIFT) | ((uint32_t)I2C_BUS_SDA_PIN<<_GPIO_I2C_SDAROUTE_PIN_SHIFT); //Noi tin hieu SDA cua I2C0 ra PC05
+  GPIO->I2CROUTE[0].SCLROUTE = ((uint32_t)I2C_BUS_SCL_PORT<<_GPIO_I2C_SCLROUTE_PORT_SHIFT) | ((uint32_t)I2C_BUS_SCL_PIN<<_GPIO_I2C_SCLROUTE_PIN_SHIFT); //Noi tin hieu SCL cua I2C0 ra PB00
+  GPIO->I2CROUTE[0].SDAROUTE = ((uint32_t)I2C_BUS_SDA_PORT<<_GPIO_I2C_SDAROUTE_PORT_SHIFT) | ((uint32_t)I2C_BUS_SDA_PIN<<_GPIO_I2C_SDAROUTE_PIN_SHIFT); //Noi tin hieu SDA cua I2C0 ra PB01
   GPIO->I2CROUTE[0].ROUTEEN = GPIO_I2C_ROUTEEN_SCLPEN | GPIO_I2C_ROUTEEN_SDAPEN; //Cho phep 2 chan tren
   I2C_Init(I2C0, &init); //Khoi tao I2C0 o che do master
   NVIC_ClearPendingIRQ(I2C0_IRQn); //Xoa ngat cu neu co
