@@ -17,17 +17,20 @@
 #define TIMER_RECONNECT 3 //Timer thu ket noi lai cong COM moi 2 s
 #define TIMER_SENSOR_STATE 4 //Timer kiem tra cam bien qua 3 chu ky khong co du lieu
 #define TIMER_COMMAND_RESPONSE 5 //Timer 1 lan, het 1 s ma board chua tra OK hoac ERROR thi bao "No response"
+#define TIMER_SIMULATION_MESH 6 //Timer 10 s, bo mo phong mesh_server gui dong MESH
 
 #define CONTROL_COMBO_PORT 1001 //ComboBox chon cong COM
 #define CONTROL_BUTTON_REFRESH_PORTS 1002 //Nut doc lai danh sach cong COM
 #define CONTROL_BUTTON_CONNECT 1003 //Nut Connect/Disconnect
 #define CONTROL_CHECK_SIMULATION 1004 //Checkbox bat che do mo phong
 #define CONTROL_CHECK_AUTO_RECONNECT 1005 //Checkbox tu ket noi lai khi mat cong COM
+#define CONTROL_CHECK_SIMULATE_MESH 1006 //Checkbox mo phong them mesh_server
 #define CONTROL_EDIT_PERIOD 1101 //O nhap chu ky doc
 #define CONTROL_EDIT_ADVERTISING 1102 //O nhap chu ky quang ba
 #define CONTROL_EDIT_FILTER 1103 //O nhap so mau loc
 #define CONTROL_COMBO_SENSOR_MODE 1104 //ComboBox chon cam bien board doc
 #define CONTROL_COMBO_DISPLAY_MODE 1105 //ComboBox chon noi dung man hinh LCD
+#define CONTROL_COMBO_ADVERTISING_MODE 1106 //ComboBox chon kieu goi BLE
 #define CONTROL_BUTTON_SET_PERIOD 1111 //Nut gui SET PERIOD
 #define CONTROL_BUTTON_SET_ADVERTISING 1112 //Nut gui SET ADV
 #define CONTROL_BUTTON_SET_FILTER 1113 //Nut gui SET FILTER
@@ -35,6 +38,9 @@
 #define CONTROL_BUTTON_SET_SENSOR_MODE 1115 //Nut gui SET SENSOR
 #define CONTROL_BUTTON_SET_DISPLAY_MODE 1116 //Nut gui SET DISPLAY
 #define CONTROL_BUTTON_RESET_CONFIGURATION 1117 //Nut gui RESET CONFIG
+#define CONTROL_BUTTON_SET_ADVERTISING_MODE 1118 //Nut Apply gui SET BLE
+#define CONTROL_BUTTON_TEST_FORGED 1119 //Nut gui TEST FORGED
+#define CONTROL_BUTTON_TEST_REPLAY 1120 //Nut gui TEST REPLAY
 #define CONTROL_EDIT_LOG 1201 //Khung log tho
 #define CONTROL_COMBO_RANGE 1301 //ComboBox chon khoang thoi gian
 #define CONTROL_COMBO_SENSOR 1302 //ComboBox chon cam bien
@@ -42,6 +48,7 @@
 #define CONTROL_BUTTON_EXPORT 1304 //Nut xuat CSV
 #define CONTROL_RADIO_LIVE 1305 //Do thi che do Live
 #define CONTROL_RADIO_HISTORY 1306 //Do thi che do History
+#define CONTROL_BUTTON_EXPORT_MESH 1307 //Nut xuat CSV bang mesh_statistics
 #define CONTROL_CHART 1401 //Control do thi
 #define CONTROL_LIST_HISTORY 1402 //ListView bang lich su
 #define CONTROL_LIST_REJECTED 1403 //ListView cac dong bi loai

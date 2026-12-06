@@ -11,7 +11,7 @@
 #define DATABASE_SENSOR_NAME_LENGTH (PROTOCOL_SENSOR_NAME_MAXIMUM_LENGTH + 16) //Ten cam bien luu DB, them cho tien to "SIMULATION "
 #define DATABASE_REASON_LENGTH 128 //Do dai toi da ly do loai 1 dong
 #define DATABASE_RAW_LINE_LENGTH (PROTOCOL_LINE_MAXIMUM_LENGTH + 1) //Dong goc board gui, them 1 byte cho '\0'
-#define DATABASE_SCHEMA_VERSION 2 //Gia tri PRAGMA user_version cua phien ban schema nay: 1 them sequence va chi muc UNIQUE, 2 them cot synced
+#define DATABASE_SCHEMA_VERSION 3 //Gia tri PRAGMA user_version cua phien ban schema nay: 1 them sequence va chi muc UNIQUE, 2 them cot synced, 3 them bang mesh_statistics
 #define DATABASE_SYNC_PENDING 0 //Gia tri cot synced: chua dong bo len cloud
 #define DATABASE_SYNC_DONE 1 //Gia tri cot synced: da co tren cloud
 #define DATABASE_SYNC_REJECTED 2 //Gia tri cot synced: cloud tu choi (vi pham check), khong gui lai
@@ -109,5 +109,7 @@ bool database_mark_sync_state(database_connection_t *connection, const long long
 bool database_count_sync_states(database_connection_t *connection, database_sync_counts_t *counts); //Dem so ban ghi cho, da dong bo, bi cloud tu choi
 int database_count_synced_per_day(database_connection_t *connection, const char *first_day, database_day_count_t *rows, int maximum_rows); //So ban ghi synced = 1 cua tung ngay tu first_day 'YYYY-MM-DD', moi nhat truoc, tra ve so ngay co du lieu hoac -1 khi loi
 bool database_export_csv(const char *file_path, const char *range_modifier, const char *sensor, long long *exported_count); //Xuat khoang da chon ra file CSV, cu nhat truoc
+bool database_insert_mesh_statistics(const char *timestamp, const protocol_mesh_statistics_t *statistics); //Them 1 dong MESH vao bang mesh_statistics, bang nay khong dong bo len cloud
+bool database_export_mesh_csv(const char *file_path, const char *range_modifier, long long *exported_count); //Xuat bang mesh_statistics trong khoang da chon ra file CSV, cu nhat truoc
 
 #endif //Het DATABASE_H

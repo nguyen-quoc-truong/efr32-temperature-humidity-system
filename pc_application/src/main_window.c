@@ -16,9 +16,9 @@
 #include "simulation.h" //Che do mo phong
 
 #define WINDOW_WIDTH 1260 //Chieu rong cua so ban dau, don vi 96 DPI
-#define WINDOW_HEIGHT 820 //Chieu cao cua so ban dau
+#define WINDOW_HEIGHT 880 //Chieu cao cua so ban dau, them cho khung Mesh network va hang BLE
 #define WINDOW_MINIMUM_WIDTH 1160 //Chieu rong nho nhat de cac control khong de len nhau
-#define WINDOW_MINIMUM_HEIGHT 760 //Chieu cao nho nhat, khung log van con khoang 8 dong
+#define WINDOW_MINIMUM_HEIGHT 780 //Chieu cao nho nhat, khung log van con khoang 8 dong
 #define BASE_DPI 96 //Toa do trong code tinh theo 96 DPI roi nhan ti le
 #define MARGIN 8 //Le ngoai
 #define LEFT_COLUMN_WIDTH 400 //Chieu rong cot trai, du cho bang cam bien 5 cot
@@ -33,9 +33,9 @@
 #define SENSOR_STALE_PERIODS 3 //Qua 3 chu ky do khong co du lieu thi hien "No data"
 #define SENSOR_STATE_CHECK_MILLISECONDS 1000 //Moi giay kiem tra cam bien con du lieu khong
 #define BOARD_GROUP_TOP (MEASUREMENT_GROUP_TOP + MEASUREMENT_GROUP_HEIGHT + 6) //Dinh khung Board configuration
-#define BOARD_GROUP_HEIGHT 128 //5 dong: Period, Advertising, Filter, Sensor mode, Display mode
+#define BOARD_GROUP_HEIGHT 148 //6 dong: Period, Advertising, Filter, Sensor mode, Display mode, BLE
 #define CONFIGURE_GROUP_TOP (BOARD_GROUP_TOP + BOARD_GROUP_HEIGHT + 6) //Dinh khung Configure board
-#define CONFIGURE_GROUP_HEIGHT 206 //3 dong o nhap, 2 dong ComboBox va nut Get config
+#define CONFIGURE_GROUP_HEIGHT 236 //3 dong o nhap, 3 dong ComboBox va hang 4 nut Get config, Reset config, Test forged, Test replay
 #define LOG_GROUP_TOP (CONFIGURE_GROUP_TOP + CONFIGURE_GROUP_HEIGHT + 6) //Dinh khung log tho
 #define STATISTICS_TOP 74 //Dinh khung thong ke va khung so sanh
 #define STATISTICS_HEIGHT 96 //Chieu cao khung thong ke, 4 dong
@@ -46,7 +46,11 @@
 #define CLOUD_BUTTON_WIDTH 130 //Chieu rong nut trong khung Cloud
 #define CLOUD_BUTTON_HEIGHT 26 //Chieu cao nut trong khung Cloud
 #define CLOUD_BUTTON_GAP 8 //Khoang cach giua 2 cot nut
-#define CHART_TOP (CLOUD_GROUP_TOP + CLOUD_GROUP_HEIGHT + 6) //Dinh do thi, ngay duoi khung Cloud
+#define MESH_GROUP_TOP (CLOUD_GROUP_TOP + CLOUD_GROUP_HEIGHT + 6) //Dinh khung Mesh network, ngay duoi khung Cloud
+#define MESH_GROUP_HEIGHT 96 //4 dong chu va nut Export mesh CSV
+#define MESH_LINE_COUNT 4 //So dong chu trong khung Mesh network
+#define MESH_STALE_MILLISECONDS 30000 //Qua 30 s khong co dong MESH thi chu xam va bao "Mesh data stale"
+#define CHART_TOP (MESH_GROUP_TOP + MESH_GROUP_HEIGHT + 6) //Dinh do thi, ngay duoi khung Mesh network
 #define CHART_HEIGHT_PERCENT 55 //Do thi chiem 55% phan con lai, bang lich su chiem phan duoi
 #define TABLE_SELECTOR_HEIGHT 24 //Hang nut chon bang Measurements hoac Rejected lines
 #define REJECTED_MAXIMUM_ROWS 100 //So dong bi loai moi nhat hien trong bang Rejected lines
@@ -154,6 +158,15 @@ static HWND combo_sensor_mode = NULL; //Chon cam bien board doc: All, DHT22, AHT
 static HWND combo_display_mode = NULL; //Chon noi dung LCD: All, Temperature, Humidity
 static HWND button_set_sensor_mode = NULL; //Nut Set cam bien
 static HWND button_set_display_mode = NULL; //Nut Set man hinh LCD
+static HWND check_simulate_mesh = NULL; //Checkbox mo phong them mesh_server
+static HWND value_advertising_mode = NULL; //BLE hien tai cua board
+static HWND combo_advertising_mode = NULL; //Chon kieu goi BLE: PLAIN, SECURE
+static HWND button_set_advertising_mode = NULL; //Nut Apply gui SET BLE
+static HWND button_test_forged = NULL; //Nut gui TEST FORGED
+static HWND button_test_replay = NULL; //Nut gui TEST REPLAY
+static HWND group_mesh = NULL; //Khung Mesh network
+static HWND value_mesh_lines[MESH_LINE_COUNT] = {NULL}; //4 dong chu cua khung Mesh network
+static HWND button_export_mesh = NULL; //Nut Export mesh CSV
 static HWND group_log = NULL; //Khung log tho
 static HWND edit_log = NULL; //O log tho
 static HWND combo_range = NULL; //Chon khoang thoi gian
@@ -219,6 +232,12 @@ static sequence_tracker_t sequence_trackers[SEQUENCE_TRACKER_COUNT]; //Sequence 
 static long long lost_line_count = 0; //Tong so dong DATA bi mat (sequence nhay qua) tu luc mo ung dung
 static long long checksum_error_count = 0; //Tong so dong sai checksum tu luc mo ung dung
 static protocol_sensor_mode_t known_sensor_mode = PROTOCOL_SENSOR_MODE_COUNT; //SENSOR trong CONFIG gan nhat, COUNT la chua biet
+static bool advertising_mode_known = false; //CONFIG gan nhat co truong BLE, firmware cu thi false
+static protocol_advertising_mode_t known_advertising_mode = PROTOCOL_ADVERTISING_MODE_PLAIN; //BLE trong CONFIG gan nhat, chi co nghia khi advertising_mode_known
+static bool mesh_data_received = false; //Da nhan it nhat 1 dong MESH
+static bool mesh_data_stale = false; //Qua 30 s khong co dong MESH moi
+static DWORD mesh_last_tick = 0; //GetTickCount luc nhan dong MESH gan nhat
+static char mesh_last_update[CLOCK_TEXT_LENGTH] = ""; //Gio 'HH:MM:SS' nhan dong MESH gan nhat
 
 static int scale(int value){ //Doi toa do 96 DPI sang DPI that
   return MulDiv(value, screen_dpi, BASE_DPI); //Nhan ti le co lam tron
@@ -423,6 +442,7 @@ static void create_connection_controls(void){ //Hang tren cung: cong COM, Connec
   check_auto_reconnect = create_control(0, "BUTTON", "Auto reconnect", BS_AUTOCHECKBOX | WS_TABSTOP, 376, 10, 120, 22, CONTROL_CHECK_AUTO_RECONNECT, font_normal); //Checkbox tu ket noi lai
   SendMessage(check_auto_reconnect, BM_SETCHECK, BST_CHECKED, 0); //Mac dinh bat
   check_simulation = create_control(0, "BUTTON", "Simulation mode", BS_AUTOCHECKBOX | WS_TABSTOP, RIGHT_COLUMN_LEFT + 90, 10, 140, 22, CONTROL_CHECK_SIMULATION, font_normal); //Checkbox mo phong
+  check_simulate_mesh = create_control(0, "BUTTON", "Simulate mesh server", BS_AUTOCHECKBOX | WS_TABSTOP, RIGHT_COLUMN_LEFT + 240, 10, 170, 22, CONTROL_CHECK_SIMULATE_MESH, font_normal); //Checkbox mo phong them mesh_server
 } //Het ham create_connection_controls
 
 static void create_measurement_controls(void){ //Khung Latest measurement dang bang va khung Board configuration
@@ -453,6 +473,8 @@ static void create_measurement_controls(void){ //Khung Latest measurement dang b
   value_sensor_mode = create_value(124, BOARD_GROUP_TOP + 80, 276); //Gia tri SENSOR
   create_label("Display mode:", 20, BOARD_GROUP_TOP + 100, 100); //Nhan noi dung LCD
   value_display_mode = create_value(124, BOARD_GROUP_TOP + 100, 276); //Gia tri DISPLAY
+  create_label("BLE:", 20, BOARD_GROUP_TOP + 120, 100); //Nhan kieu goi BLE
+  value_advertising_mode = create_value(124, BOARD_GROUP_TOP + 120, 276); //Gia tri BLE, firmware cu hien "-"
 } //Het ham create_measurement_controls
 
 static void create_configuration_controls(void){ //Khung Configure board
@@ -486,8 +508,15 @@ static void create_configuration_controls(void){ //Khung Configure board
   SendMessage(combo_display_mode, CB_ADDSTRING, 0, (LPARAM)"Temperature"); //Vi tri 1 la PROTOCOL_DISPLAY_MODE_TEMPERATURE
   SendMessage(combo_display_mode, CB_ADDSTRING, 0, (LPARAM)"Humidity"); //Vi tri 2 la PROTOCOL_DISPLAY_MODE_HUMIDITY
   button_set_display_mode = create_button("Set", 256, CONFIGURE_GROUP_TOP + 141, 48, 25, CONTROL_BUTTON_SET_DISPLAY_MODE); //Nut gui SET DISPLAY
-  button_get_configuration = create_button("Get config", 20, CONFIGURE_GROUP_TOP + 172, 110, 26, CONTROL_BUTTON_GET_CONFIGURATION); //Nut hoi cau hinh
-  button_reset_configuration = create_button("Reset config", 140, CONFIGURE_GROUP_TOP + 172, 110, 26, CONTROL_BUTTON_RESET_CONFIGURATION); //Nut tra cau hinh board ve mac dinh
+  create_label("BLE mode:", 20, CONFIGURE_GROUP_TOP + 175, 108); //Nhan
+  combo_advertising_mode = create_combo(130, CONFIGURE_GROUP_TOP + 172, 120, CONTROL_COMBO_ADVERTISING_MODE); //Chon kieu goi BLE
+  SendMessage(combo_advertising_mode, CB_ADDSTRING, 0, (LPARAM)"PLAIN"); //Vi tri 0 la PROTOCOL_ADVERTISING_MODE_PLAIN
+  SendMessage(combo_advertising_mode, CB_ADDSTRING, 0, (LPARAM)"SECURE"); //Vi tri 1 la PROTOCOL_ADVERTISING_MODE_SECURE
+  button_set_advertising_mode = create_button("Apply", 256, CONFIGURE_GROUP_TOP + 171, 60, 25, CONTROL_BUTTON_SET_ADVERTISING_MODE); //Nut gui SET BLE
+  button_get_configuration = create_button("Get config", 20, CONFIGURE_GROUP_TOP + 202, 88, 26, CONTROL_BUTTON_GET_CONFIGURATION); //Nut hoi cau hinh
+  button_reset_configuration = create_button("Reset config", 114, CONFIGURE_GROUP_TOP + 202, 88, 26, CONTROL_BUTTON_RESET_CONFIGURATION); //Nut tra cau hinh board ve mac dinh
+  button_test_forged = create_button("Test forged", 208, CONFIGURE_GROUP_TOP + 202, 88, 26, CONTROL_BUTTON_TEST_FORGED); //Nut gui TEST FORGED, chi bat khi BLE=SECURE
+  button_test_replay = create_button("Test replay", 302, CONFIGURE_GROUP_TOP + 202, 88, 26, CONTROL_BUTTON_TEST_REPLAY); //Nut gui TEST REPLAY, chi bat khi BLE=SECURE
   group_log = create_group("Raw log", MARGIN, LOG_GROUP_TOP, LEFT_COLUMN_WIDTH, 200); //Khung log, kich thuoc that dat trong WM_SIZE
   edit_log = create_control(WS_EX_CLIENTEDGE, "EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, MARGIN + 8, LOG_GROUP_TOP + 20, LEFT_COLUMN_WIDTH - 16, 170, CONTROL_EDIT_LOG, font_log); //Khong co ES_AUTOHSCROLL va WS_HSCROLL nen dong dai tu xuong dong, khong co thanh cuon ngang
   if (edit_log!=NULL){ //Tao thanh cong
@@ -508,6 +537,18 @@ static void create_cloud_controls(void){ //Khung Cloud duoi khung thong ke, vi t
   button_cloud_verify = create_button("Verify cloud", RIGHT_COLUMN_LEFT + 120, CLOUD_GROUP_TOP + 54, CLOUD_BUTTON_WIDTH, CLOUD_BUTTON_HEIGHT, CONTROL_BUTTON_CLOUD_VERIFY); //So sanh SQLite va cloud
   button_cloud_download = create_button("Download from cloud", RIGHT_COLUMN_LEFT + 260, CLOUD_GROUP_TOP + 54, CLOUD_BUTTON_WIDTH, CLOUD_BUTTON_HEIGHT, CONTROL_BUTTON_CLOUD_DOWNLOAD); //Tai 100 ban ghi theo bo loc
 } //Het ham create_cloud_controls
+
+static void create_mesh_controls(void){ //Khung Mesh network duoi khung Cloud, vi tri that dat trong layout_controls
+  int line; //Chi so dong chu
+
+  group_mesh = create_group("Mesh network", RIGHT_COLUMN_LEFT, MESH_GROUP_TOP, 400, MESH_GROUP_HEIGHT); //Khung
+  for (line = 0; line<MESH_LINE_COUNT; line++){ //4 dong chu
+    value_mesh_lines[line] = create_value(RIGHT_COLUMN_LEFT + 12, MESH_GROUP_TOP + 18 + STATISTICS_ROW_HEIGHT*line, 300); //Dong chu dam
+    SetWindowText(value_mesh_lines[line], ""); //Chua co du lieu
+  } //Het vong lap dong
+  SetWindowText(value_mesh_lines[0], "No mesh data"); //Chua nhan dong MESH nao
+  button_export_mesh = create_button("Export mesh CSV", RIGHT_COLUMN_LEFT + 260, MESH_GROUP_TOP + 20, CLOUD_BUTTON_WIDTH, CLOUD_BUTTON_HEIGHT, CONTROL_BUTTON_EXPORT_MESH); //Xuat bang mesh_statistics theo Range
+} //Het ham create_mesh_controls
 
 static void create_history_controls(void){ //Cot phai: bo loc, thong ke, do thi, bang lich su
   char temperature_title[VALUE_TEXT_LENGTH]; //Tieu de cot nhiet do
@@ -536,6 +577,7 @@ static void create_history_controls(void){ //Cot phai: bo loc, thong ke, do thi,
   value_comparison_temperature = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT, 380); //Dong chenh lech nhiet do
   value_comparison_humidity = create_value(RIGHT_COLUMN_LEFT + 422, STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2, 380); //Dong chenh lech do am
   create_cloud_controls(); //Khung Cloud
+  create_mesh_controls(); //Khung Mesh network
   chart_window = create_control(0, CHART_CLASS_NAME, "", 0, RIGHT_COLUMN_LEFT, CHART_TOP, 400, 300, CONTROL_CHART, font_normal); //Control do thi tu ve
   radio_table_measurements = create_control(0, "BUTTON", "Measurements", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, RIGHT_COLUMN_LEFT, CHART_TOP + 304, 110, 22, CONTROL_RADIO_TABLE_MEASUREMENTS, font_normal); //Nhom radio thu 2: bang ban ghi do
   radio_table_rejected = create_control(0, "BUTTON", "Rejected lines (latest 100)", BS_AUTORADIOBUTTON, RIGHT_COLUMN_LEFT + 116, CHART_TOP + 304, 200, 22, CONTROL_RADIO_TABLE_REJECTED, font_normal); //Bang dong bi loai
@@ -603,6 +645,18 @@ static void layout_cloud_controls(int right_left, int right_width){ //Khung Clou
   MoveWindow(button_cloud_download, second_column, scale(CLOUD_GROUP_TOP + 54), scale(CLOUD_BUTTON_WIDTH), scale(CLOUD_BUTTON_HEIGHT), TRUE); //Hang nut duoi
 } //Het ham layout_cloud_controls
 
+static void layout_mesh_controls(int right_left, int right_width){ //Khung Mesh network: chu ben trai, nut Export mesh CSV ben phai
+  int button_left = right_left + right_width - scale(12 + CLOUD_BUTTON_WIDTH); //Nut sat bien phai giong cot nut khung Cloud
+  int text_width = button_left - right_left - scale(24); //Chu khong de len nut
+  int line; //Chi so dong chu
+
+  MoveWindow(group_mesh, right_left, scale(MESH_GROUP_TOP), right_width, scale(MESH_GROUP_HEIGHT), TRUE); //Khung
+  for (line = 0; line<MESH_LINE_COUNT; line++){ //Moi dong chu
+    MoveWindow(value_mesh_lines[line], right_left + scale(12), scale(MESH_GROUP_TOP + 18 + STATISTICS_ROW_HEIGHT*line), text_width, scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong chu
+  } //Het vong lap dong
+  MoveWindow(button_export_mesh, button_left, scale(MESH_GROUP_TOP + 20), scale(CLOUD_BUTTON_WIDTH), scale(CLOUD_BUTTON_HEIGHT), TRUE); //Nut xuat CSV
+} //Het ham layout_mesh_controls
+
 static void layout_controls(int client_width, int client_height){ //Bo tri lai cac control phu thuoc kich thuoc cua so
   RECT status_rectangle; //Vi tri thanh trang thai
   int status_height; //Chieu cao thanh trang thai
@@ -634,6 +688,7 @@ static void layout_controls(int client_width, int client_height){ //Bo tri lai c
   MoveWindow(value_comparison_temperature, comparison_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong chenh lech nhiet do
   MoveWindow(value_comparison_humidity, comparison_left + scale(12), scale(STATISTICS_TOP + 18 + STATISTICS_ROW_HEIGHT*2), right_left + right_width - comparison_left - scale(24), scale(STATISTICS_ROW_HEIGHT), TRUE); //Dong chenh lech do am
   layout_cloud_controls(right_left, right_width); //Khung Cloud keo theo chieu rong cot phai
+  layout_mesh_controls(right_left, right_width); //Khung Mesh network keo theo chieu rong cot phai
   chart_height = (bottom - chart_top)*CHART_HEIGHT_PERCENT/100; //Do thi chiem phan tren
   MoveWindow(chart_window, right_left, chart_top, right_width, chart_height, TRUE); //Do thi
   list_top = chart_top + chart_height + scale(4); //Hang chon bang nam ngay duoi do thi
@@ -1187,6 +1242,7 @@ static void update_connection_controls(void){ //Bat tat control theo trang thai 
   bool connected = serial_port_is_open(); //Dang ket noi cong COM
   bool simulating = simulation_is_running(); //Dang mo phong
   BOOL can_send = (connected) || (simulating); //Co the gui lenh
+  BOOL can_test = (can_send) && (advertising_mode_known) && (known_advertising_mode==PROTOCOL_ADVERTISING_MODE_SECURE); //Lenh TEST chi co nghia khi board dang phat goi ma hoa
 
   if ((connected) || (reconnect_active)){ //Dang ket noi hoac dang thu ket noi lai
     SetWindowText(button_connect, "Disconnect"); //Bam de ngat hoac dung thu lai
@@ -1204,7 +1260,17 @@ static void update_connection_controls(void){ //Bat tat control theo trang thai 
   EnableWindow(button_reset_configuration, can_send); //Nut Reset config
   EnableWindow(button_set_sensor_mode, can_send); //Nut Set cam bien
   EnableWindow(button_set_display_mode, can_send); //Nut Set man hinh LCD
+  EnableWindow(button_set_advertising_mode, can_send); //Nut Apply kieu goi BLE
+  EnableWindow(button_test_forged, can_test); //Nut Test forged
+  EnableWindow(button_test_replay, can_test); //Nut Test replay
+  EnableWindow(check_simulate_mesh, (connected==false) && (reconnect_active==false)); //Chi dung voi bo mo phong, tick truoc khi bat mo phong cung duoc
 } //Het ham update_connection_controls
+
+static void forget_advertising_mode(void){ //Nguon moi, chua biet BLE cho den khi nhan CONFIG
+  advertising_mode_known = false; //Chua biet
+  SetWindowText(value_advertising_mode, "-"); //Hien chua biet
+  update_connection_controls(); //Tat nut Test
+} //Het ham forget_advertising_mode
 
 static void refresh_port_list(void){ //Doc lai danh sach cong COM, giu cong dang chon
   char names[SERIAL_PORT_MAXIMUM_COUNT][SERIAL_PORT_NAME_MAXIMUM_LENGTH]; //Ten cong
@@ -1388,6 +1454,35 @@ static void send_mode_command(bool sensor_command){ //Doc ComboBox Sensors hoac 
   } //Het kiem tra gui
 } //Het ham send_mode_command
 
+static void send_advertising_mode_command(void){ //Doc ComboBox BLE mode roi gui SET BLE
+  char command[PROTOCOL_COMMAND_MAXIMUM_LENGTH]; //Lenh SET BLE
+  char message[STATUS_TEXT_LENGTH]; //Thong bao
+  LRESULT selection = SendMessage(combo_advertising_mode, CB_GETCURSEL, 0, 0); //Vi tri dang chon, bang gia tri enum
+
+  if (selection==CB_ERR){ //Chua chon gi
+    set_status_error("Please choose a value for BLE mode"); //Bao loi
+    SetFocus(combo_advertising_mode); //Dua con tro ve ComboBox
+    return; //Khong gui
+  } //Het kiem tra lua chon
+  if (protocol_build_advertising_command((protocol_advertising_mode_t)selection, command, sizeof(command))==false){ //Vi tri khong hop le
+    set_status_error("Invalid selection"); //Khong xay ra
+    return; //Khong gui
+  } //Het kiem tra tao lenh
+  if (send_command(command)){ //Gui qua khung, cho tra loi va gui lai khi ERROR,CHECKSUM nhu lenh khac
+    snprintf(message, sizeof(message), "Sent: %s, waiting for reply", command); //Thong bao
+    set_status_message(message); //Hien len
+  } //Het kiem tra gui
+} //Het ham send_advertising_mode_command
+
+static void send_attack_test_command(const char *command){ //Nut Test forged hoac Test replay
+  char message[STATUS_TEXT_LENGTH]; //Thong bao
+
+  if (send_command(command)){ //Gui qua khung, cho tra loi va gui lai khi ERROR,CHECKSUM nhu lenh khac
+    snprintf(message, sizeof(message), "Sent: %s, waiting for reply", command); //Thong bao
+    set_status_message(message); //Hien len
+  } //Het kiem tra gui
+} //Het ham send_attack_test_command
+
 static void reset_sequence_tracking(void){ //Quen sequence cua moi cam bien, dong DATA tiep theo chi dung lam moc
   memset(sequence_trackers, 0, sizeof(sequence_trackers)); //Tat ca tracker chua dung
 } //Het ham reset_sequence_tracking
@@ -1537,6 +1632,89 @@ static const char *display_mode_text(protocol_display_mode_t mode){ //Chu hien t
   } //Het switch che do
 } //Het ham display_mode_text
 
+static void redraw_mesh_lines(void){ //Ve lai 4 dong chu de WM_CTLCOLORSTATIC chon mau moi
+  int line; //Chi so dong
+
+  for (line = 0; line<MESH_LINE_COUNT; line++){ //Moi dong
+    InvalidateRect(value_mesh_lines[line], NULL, TRUE); //Ve lai
+  } //Het vong lap dong
+} //Het ham redraw_mesh_lines
+
+static void reset_mesh_panel(void){ //Nguon du lieu moi, khung Mesh network quay ve "No mesh data"
+  int line; //Chi so dong
+
+  mesh_data_received = false; //Chua co dong MESH
+  mesh_data_stale = false; //Khong xam
+  for (line = 0; line<MESH_LINE_COUNT; line++){ //Moi dong
+    SetWindowText(value_mesh_lines[line], ""); //Xoa chu
+  } //Het vong lap dong
+  SetWindowText(value_mesh_lines[0], "No mesh data"); //Chua nhan dong MESH nao
+  redraw_mesh_lines(); //Bo mau xam
+} //Het ham reset_mesh_panel
+
+static void show_mesh_update_line(void){ //Dong cuoi: gio cap nhat, kem canh bao khi qua 30 s
+  char text[VALUE_TEXT_LENGTH]; //Chuoi hien thi
+
+  if (mesh_data_stale){ //Qua 30 s khong co dong MESH
+    snprintf(text, sizeof(text), "Last update: %s - Mesh data stale (no MESH line for over %d s)", mesh_last_update, MESH_STALE_MILLISECONDS/1000); //Canh bao
+  } else { //Du lieu moi
+    snprintf(text, sizeof(text), "Last update: %s", mesh_last_update); //Gio cap nhat
+  } //Het kiem tra du lieu cu
+  SetWindowText(value_mesh_lines[3], text); //Dong thu 4
+} //Het ham show_mesh_update_line
+
+static void show_mesh_statistics(const protocol_mesh_statistics_t *statistics){ //Hien 1 dong MESH len khung Mesh network
+  char text[VALUE_TEXT_LENGTH]; //Chuoi hien thi
+  uint32_t average = statistics->average_round_trip_milliseconds; //RTT trung binh
+
+  snprintf(text, sizeof(text), "Received: %lu   Lost: %lu   Loss (%%): %lu.%lu   Duplicates: %lu", (unsigned long)statistics->received_count, (unsigned long)statistics->lost_count, (unsigned long)(statistics->loss_tenths/10), (unsigned long)(statistics->loss_tenths%10), (unsigned long)statistics->duplicate_count); //Dong 1: goi nhan, mat, trung
+  SetWindowText(value_mesh_lines[0], text); //Hien len
+  snprintf(text, sizeof(text), "Relayed: %lu   Sensor restarts: %lu   Ping (received/sent): %lu/%lu", (unsigned long)statistics->relayed_count, (unsigned long)statistics->restart_count, (unsigned long)statistics->ping_received_count, (unsigned long)statistics->ping_sent_count); //Dong 2: chuyen tiep, khoi dong lai, ping
+  SetWindowText(value_mesh_lines[1], text); //Hien len
+  snprintf(text, sizeof(text), "RTT last (ms): %lu   RTT average (ms): %lu   One-way delay estimate (ms): %lu.%lu", (unsigned long)statistics->round_trip_milliseconds, (unsigned long)average, (unsigned long)(average/2), (unsigned long)((average%2)*5)); //Dong 3: do tre 1 chieu xap xi RTT trung binh / 2
+  SetWindowText(value_mesh_lines[2], text); //Hien len
+  format_clock(mesh_last_update, sizeof(mesh_last_update)); //Gio nhan
+  mesh_last_tick = GetTickCount(); //Moc tinh 30 s
+  mesh_data_received = true; //Da co du lieu
+  if (mesh_data_stale){ //Truoc do dang xam
+    mesh_data_stale = false; //Het xam
+    redraw_mesh_lines(); //Ve lai mau mac dinh
+  } //Het kiem tra du lieu cu
+  show_mesh_update_line(); //Dong 4
+} //Het ham show_mesh_statistics
+
+static void refresh_mesh_state(void){ //Goi moi giay boi TIMER_SENSOR_STATE, qua 30 s khong co dong MESH thi chu xam
+  if ((mesh_data_received==false) || (mesh_data_stale) || (GetTickCount() - mesh_last_tick<=MESH_STALE_MILLISECONDS)){ //Chua co du lieu, da xam, hoac van con moi
+    return; //Khong doi
+  } //Het kiem tra thoi gian
+  mesh_data_stale = true; //Danh dau du lieu cu
+  show_mesh_update_line(); //Hien "Mesh data stale"
+  redraw_mesh_lines(); //Ve lai mau xam
+  log_append(DIRECTION_INFORMATION, "Mesh data stale: no MESH line for over 30 s"); //Ghi log 1 lan
+} //Het ham refresh_mesh_state
+
+static bool mesh_text_color(HWND control, COLORREF *color){ //Mau chu khung Mesh network, false neu dung mau mac dinh
+  int line; //Chi so dong
+
+  if (mesh_data_stale==false){ //Du lieu con moi
+    return false; //Mau mac dinh
+  } //Het kiem tra du lieu cu
+  for (line = 0; line<MESH_LINE_COUNT; line++){ //Tim dong
+    if (value_mesh_lines[line]==control){ //Dung dong cua khung Mesh network
+      *color = COLOR_STALE_TEXT; //Chu xam
+      return true; //Dung mau rieng
+    } //Het kiem tra dong
+  } //Het vong lap dong
+  return false; //Control khac
+} //Het ham mesh_text_color
+
+static void handle_mesh_statistics(const protocol_mesh_statistics_t *statistics, const char *timestamp){ //Xu ly dong MESH hop le: luu DB, hien len khung
+  if ((database_is_open()) && (database_insert_mesh_statistics(timestamp, statistics)==false)){ //Moi dong MESH 1 ban ghi trong mesh_statistics
+    set_status_error(database_last_error()); //Bao loi, van hien len khung
+  } //Het kiem tra ghi DB
+  show_mesh_statistics(statistics); //Cap nhat khung Mesh network
+} //Het ham handle_mesh_statistics
+
 static void handle_configuration(const protocol_configuration_t *configuration){ //Xu ly dong CONFIG
   char text[VALUE_TEXT_LENGTH]; //Chuoi hien thi
 
@@ -1557,6 +1735,14 @@ static void handle_configuration(const protocol_configuration_t *configuration){
   SetWindowText(value_filter, text); //Cap nhat
   SetWindowText(value_sensor_mode, sensor_mode_text(configuration->sensor_mode)); //Cam bien dang doc
   SetWindowText(value_display_mode, display_mode_text(configuration->display_mode)); //Noi dung LCD
+  advertising_mode_known = configuration->has_advertising_mode; //Firmware cu gui CONFIG 5 thong so, khong co BLE
+  if (advertising_mode_known){ //Co truong BLE
+    known_advertising_mode = configuration->advertising_mode; //Nho de bat tat nut Test
+    SetWindowText(value_advertising_mode, protocol_advertising_mode_name(configuration->advertising_mode)); //"PLAIN" hoac "SECURE"
+  } else { //Firmware cu
+    SetWindowText(value_advertising_mode, "-"); //Khong biet
+  } //Het kiem tra BLE
+  update_connection_controls(); //Nut Test forged va Test replay chi bat khi BLE=SECURE
   if ((known_sensor_mode!=PROTOCOL_SENSOR_MODE_COUNT) && (known_sensor_mode!=configuration->sensor_mode)){ //Che do cam bien doi ngoai ung dung, vi du lenh go tu MobaXterm
     reset_sequence_tracking(); //Cam bien vua bat lai se nhay sequence ma khong phai mat dong
   } //Het kiem tra doi che do
@@ -1565,6 +1751,7 @@ static void handle_configuration(const protocol_configuration_t *configuration){
     configuration_reset_pending = false; //Ha co
     SendMessage(combo_sensor_mode, CB_SETCURSEL, (WPARAM)(-1), 0); //Bo chon de dong ben duoi dien lai
     SendMessage(combo_display_mode, CB_SETCURSEL, (WPARAM)(-1), 0); //Bo chon
+    SendMessage(combo_advertising_mode, CB_SETCURSEL, (WPARAM)(-1), 0); //Bo chon
     SetWindowText(edit_period, ""); //Xoa de dong ben duoi dien lai
     SetWindowText(edit_advertising, ""); //Xoa
     SetWindowText(edit_filter, ""); //Xoa
@@ -1576,6 +1763,9 @@ static void handle_configuration(const protocol_configuration_t *configuration){
   if (SendMessage(combo_display_mode, CB_GETCURSEL, 0, 0)==CB_ERR){ //ComboBox chua chon
     SendMessage(combo_display_mode, CB_SETCURSEL, (WPARAM)configuration->display_mode, 0); //Goi y gia tri hien tai
   } //Het kiem tra ComboBox man hinh
+  if ((advertising_mode_known) && (SendMessage(combo_advertising_mode, CB_GETCURSEL, 0, 0)==CB_ERR)){ //ComboBox chua chon va board co BLE
+    SendMessage(combo_advertising_mode, CB_SETCURSEL, (WPARAM)configuration->advertising_mode, 0); //Goi y gia tri hien tai
+  } //Het kiem tra ComboBox BLE
   if (GetWindowTextLength(edit_period)==0){ //O nhap dang trong
     snprintf(text, sizeof(text), "%lu", (unsigned long)configuration->period_milliseconds); //Goi y gia tri hien tai
     SetWindowText(edit_period, text); //Dien vao o nhap
@@ -1619,6 +1809,16 @@ static void handle_board_message(const protocol_line_t *parsed, const char *line
     log_append(DIRECTION_INFORMATION, "Board started with the default configuration (nothing saved in flash yet)"); //Ghi log
     return; //Xong
   } //Het kiem tra CONFIG DEFAULT
+  if ((parsed->type==PROTOCOL_LINE_STATUS) && (strcmp(parsed->message, PROTOCOL_STATUS_MESH_SERVER_STARTED)==0)){ //mesh_server vua khoi dong, thong ke ve 0
+    set_status_text(STATUS_PART_BOARD, "Mesh server started"); //O trang thai board
+    log_append(DIRECTION_INFORMATION, "Mesh server started, mesh statistics restart from zero"); //Ghi log
+    return; //Xong
+  } //Het kiem tra MESH SERVER STARTED
+  if ((parsed->type==PROTOCOL_LINE_STATUS) && (strcmp(parsed->message, PROTOCOL_STATUS_SENSOR_NODE_RESTARTED)==0)){ //mesh_server thay bo dem sensor_node nhay, khong tinh la mat goi
+    set_status_text(STATUS_PART_BOARD, "Sensor node restarted"); //O trang thai board
+    log_append(DIRECTION_INFORMATION, "Sensor node restarted (counted in Sensor restarts, not as lost packets)"); //Ghi log
+    return; //Xong
+  } //Het kiem tra SENSOR NODE RESTARTED
   if (parsed->type==PROTOCOL_LINE_STATUS){ //STATUS khac
     snprintf(text, sizeof(text), "Status: %.300s", parsed->message); //Noi dung nguyen van
     set_status_text(STATUS_PART_BOARD, text); //O trang thai board
@@ -1654,10 +1854,17 @@ static void handle_received_line(const char *line, bool from_simulation){ //Xu l
       log_append(DIRECTION_INFORMATION, text); //Ghi log
       record_rejected(timestamp, line, CHECKSUM_REJECTED_REASON); //Luu vao rejected_measurements voi ly do "checksum"
       break; //Het dong sai checksum
-    case PROTOCOL_LINE_INVALID_DATA: //Dong DATA sai cu phap
-      snprintf(reason, sizeof(reason), "Malformed DATA line: %.80s", parsed.message); //Ly do tu bo phan tich
+    case PROTOCOL_LINE_INVALID_DATA: //Dong DATA hoac MESH sai cu phap
+      if (strncmp(line, "$MESH,", 6)==0){ //6 = do dai "$MESH,", dong thong ke mesh sai
+        snprintf(reason, sizeof(reason), "Malformed MESH line: %.80s", parsed.message); //Ly do tu bo phan tich, vi du "Invalid LOSS value"
+      } else { //Dong DATA sai
+        snprintf(reason, sizeof(reason), "Malformed DATA line: %.80s", parsed.message); //Ly do tu bo phan tich
+      } //Het phan loai dong sai
       record_rejected(timestamp, line, reason); //Luu vao rejected_measurements
-      break; //Het DATA sai
+      break; //Het dong sai cu phap
+    case PROTOCOL_LINE_MESH_STATISTICS: //Thong ke mang mesh moi 10 s
+      handle_mesh_statistics(&parsed.mesh_statistics, timestamp); //Luu mesh_statistics, cap nhat khung Mesh network
+      break; //Het MESH
     case PROTOCOL_LINE_CONFIGURATION: //Cau hinh
       save_event(DIRECTION_RECEIVE, line); //Luu su kien
       if (strcmp(pending_command, PROTOCOL_GET_CONFIGURATION_TEXT)==0){ //Dang cho tra loi GET CONFIG
@@ -1676,6 +1883,12 @@ static void handle_received_line(const char *line, bool from_simulation){ //Xu l
         log_append(DIRECTION_INFORMATION, "Board configuration reset to defaults, waiting for CONFIG"); //Ghi log
         break; //Firmware tu gui CONFIG, khong can GET CONFIG
       } //Het kiem tra OK,RESET
+      if ((strcmp(parsed.message, PROTOCOL_TEST_FORGED_TEXT)==0) || (strcmp(parsed.message, PROTOCOL_TEST_REPLAY_TEXT)==0)){ //Board bat dau phat goi tan cong, cau hinh khong doi
+        snprintf(text, sizeof(text), "Board accepted %s: attack packets are sent in the next measurement cycles, the receiver should reject them", parsed.message); //Thong bao
+        set_status_message(text); //Hien len
+        log_append(DIRECTION_INFORMATION, text); //Ghi log
+        break; //Khong can GET CONFIG
+      } //Het kiem tra OK,TEST
       if (strcmp(parsed.message, "SENSOR")==0){ //Vua doi cam bien
         reset_sequence_tracking(); //Cam bien vua bat lai se nhay sequence ma khong phai mat dong
       } //Het kiem tra OK,SENSOR
@@ -1763,6 +1976,7 @@ static void reconnect_tick(void){ //TIMER_RECONNECT het han, thu mo lai cong
   log_append(DIRECTION_INFORMATION, text); //Ghi log
   reset_sequence_tracking(); //Dong mat trong luc rut cap khong tinh la mat tren duong truyen
   known_sensor_mode = PROTOCOL_SENSOR_MODE_COUNT; //Cho CONFIG moi
+  forget_advertising_mode(); //Cho CONFIG moi de biet BLE
   send_command(PROTOCOL_GET_CONFIGURATION_TEXT); //Hoi lai cau hinh ngay sau khi ket noi lai
 } //Het ham reconnect_tick
 
@@ -1797,6 +2011,8 @@ static void connect_or_disconnect(void){ //Xu ly nut Connect/Disconnect
   update_connection_controls(); //Doi nut thanh Disconnect
   reset_sequence_tracking(); //Dong DATA dau tien chi lam moc
   known_sensor_mode = PROTOCOL_SENSOR_MODE_COUNT; //Board moi, chua biet che do
+  forget_advertising_mode(); //Board moi, chua biet BLE
+  reset_mesh_panel(); //Thong ke mesh cua nguon cu khong con dung
   send_command(PROTOCOL_GET_CONFIGURATION_TEXT); //Hoi cau hinh ngay sau khi ket noi
 } //Het ham connect_or_disconnect
 
@@ -1824,6 +2040,8 @@ static void set_simulation_mode(bool enabled){ //Bat tat che do mo phong
   stop_waiting_for_response(); //Lenh dang cho thuoc nguon cu
   reset_sequence_tracking(); //Sequence cua bo mo phong va board that khong lien quan
   known_sensor_mode = PROTOCOL_SENSOR_MODE_COUNT; //Cho CONFIG cua nguon moi
+  forget_advertising_mode(); //Cho CONFIG cua nguon moi de biet BLE
+  reset_mesh_panel(); //Thong ke mesh cua nguon cu khong con dung
   if (enabled){ //Bat
     clear_sensor_rows(); //Khung Latest measurement chi hien cam bien gia
     set_status_text(STATUS_PART_BOARD, ""); //Xoa trang thai board that
@@ -1832,7 +2050,11 @@ static void set_simulation_mode(bool enabled){ //Bat tat che do mo phong
       set_status_error("SetTimer failed, simulation not started"); //Bao loi
     } else { //Thanh cong
       set_status_text(STATUS_PART_CONNECTION, "Simulation mode"); //Trang thai
-      set_status_message("Simulation started, sensors stored as " SIMULATION_SENSOR_PREFIX "DHT22 and " SIMULATION_SENSOR_PREFIX "AHT20"); //Thong bao
+      if (SendMessage(check_simulate_mesh, BM_GETCHECK, 0, 0)==BST_CHECKED){ //Mo phong ca mesh_server
+        set_status_message("Simulation started with mesh server, sensors stored as " SIMULATION_SENSOR_PREFIX "MESH_DHT22 and " SIMULATION_SENSOR_PREFIX "MESH_AHT20"); //Thong bao
+      } else { //Chi sensor_node
+        set_status_message("Simulation started, sensors stored as " SIMULATION_SENSOR_PREFIX "DHT22 and " SIMULATION_SENSOR_PREFIX "AHT20"); //Thong bao
+      } //Het kiem tra mesh
       log_append(DIRECTION_INFORMATION, "Simulation mode started"); //Ghi log
     } //Het kiem tra bat mo phong
   } else { //Tat
@@ -1847,24 +2069,46 @@ static void set_simulation_mode(bool enabled){ //Bat tat che do mo phong
   refresh_statistics(); //Khung so sanh doi sang cap cam bien gia hoac that
 } //Het ham set_simulation_mode
 
-static void export_csv(void){ //Xuat khoang dang chon ra file CSV
+static void set_mesh_simulation(bool enabled){ //Checkbox Simulate mesh server
+  if (simulation_set_mesh_server(enabled)==false){ //Tao timer loi
+    SendMessage(check_simulate_mesh, BM_SETCHECK, BST_UNCHECKED, 0); //Bo dau tick
+    set_status_error("SetTimer failed, mesh server simulation not started"); //Bao loi
+    return; //That bai
+  } //Het kiem tra bat
+  if (simulation_is_running()==false){ //Chua mo phong, ap dung khi bat Simulation mode
+    if (enabled){ //Bat truoc
+      set_status_message("Mesh server will be simulated when Simulation mode starts"); //Thong bao
+    } else { //Tat
+      set_status_message("Mesh server simulation turned off"); //Thong bao
+    } //Het chon thong bao
+    return; //Xong
+  } //Het kiem tra mo phong
+  clear_sensor_rows(); //Ten cam bien doi giua DHT22 va MESH_DHT22
+  reset_sequence_tracking(); //Sequence cua ten moi bat dau lai
+  if (enabled){ //Bat
+    reset_mesh_panel(); //mesh_server gia bat dau lai tu 0, tat thi giu so cu de sau 30 s hien "Mesh data stale"
+    set_status_message("Mesh server simulation started: MESH line every 10 s, sensors " SIMULATION_SENSOR_PREFIX "MESH_DHT22 and " SIMULATION_SENSOR_PREFIX "MESH_AHT20"); //Thong bao
+    log_append(DIRECTION_INFORMATION, "Mesh server simulation started"); //Ghi log
+  } else { //Tat
+    set_status_message("Mesh server simulation stopped, sensors " SIMULATION_SENSOR_PREFIX "DHT22 and " SIMULATION_SENSOR_PREFIX "AHT20"); //Thong bao
+    log_append(DIRECTION_INFORMATION, "Mesh server simulation stopped"); //Ghi log
+  } //Het chon bat tat
+} //Het ham set_mesh_simulation
+
+static bool ask_csv_file_path(const char *prefix, char *file_path, size_t size){ //Hop thoai luu file CSV, ten mac dinh <prefix>_<ngay>_<gio>.csv, false neu huy hoac loi
   OPENFILENAME dialog; //Thong so hop thoai luu file
   SYSTEMTIME now; //Thoi gian dat ten file mac dinh
-  char file_path[MAX_PATH]; //Duong dan file
-  char sensor_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang chon
-  char text[STATUS_TEXT_LENGTH + MAX_PATH]; //Thong bao
-  const char *sensor = selected_sensor(sensor_buffer, sizeof(sensor_buffer)); //NULL la tat ca
-  long long exported_count = 0; //So dong da xuat
+  char text[STATUS_TEXT_LENGTH]; //Thong bao loi
   DWORD dialog_error; //Ma loi hop thoai
 
   GetLocalTime(&now); //Gio hien tai
-  snprintf(file_path, sizeof(file_path), "measurements_%04u%02u%02u_%02u%02u%02u.csv", (unsigned int)now.wYear, (unsigned int)now.wMonth, (unsigned int)now.wDay, (unsigned int)now.wHour, (unsigned int)now.wMinute, (unsigned int)now.wSecond); //Ten mac dinh khong trung
+  snprintf(file_path, size, "%s_%04u%02u%02u_%02u%02u%02u.csv", prefix, (unsigned int)now.wYear, (unsigned int)now.wMonth, (unsigned int)now.wDay, (unsigned int)now.wHour, (unsigned int)now.wMinute, (unsigned int)now.wSecond); //Ten mac dinh khong trung
   memset(&dialog, 0, sizeof(dialog)); //Xoa cau truc
   dialog.lStructSize = sizeof(dialog); //Windows bat buoc dien kich thuoc
   dialog.hwndOwner = main_window; //Hop thoai thuoc cua so chinh
   dialog.lpstrFilter = "CSV files (*.csv)\0*.csv\0All files (*.*)\0*.*\0"; //Bo loc loai file, ket thuc bang 2 ky tu 0
   dialog.lpstrFile = file_path; //Bo dem nhan duong dan
-  dialog.nMaxFile = sizeof(file_path); //Kich thuoc bo dem
+  dialog.nMaxFile = (DWORD)size; //Kich thuoc bo dem
   dialog.lpstrDefExt = "csv"; //Tu them duoi .csv
   dialog.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR; //Hoi khi ghi de, khong doi thu muc lam viec
   if (GetSaveFileName(&dialog)==FALSE){ //Nguoi dung huy hoac loi
@@ -1873,6 +2117,19 @@ static void export_csv(void){ //Xuat khoang dang chon ra file CSV
       snprintf(text, sizeof(text), "Save dialog failed (code %lu)", (unsigned long)dialog_error); //Mo ta loi
       set_status_error(text); //Bao loi
     } //Het kiem tra loi hop thoai
+    return false; //Khong xuat
+  } //Het kiem tra hop thoai
+  return true; //Da chon file
+} //Het ham ask_csv_file_path
+
+static void export_csv(void){ //Xuat khoang dang chon ra file CSV
+  char file_path[MAX_PATH]; //Duong dan file
+  char sensor_buffer[DATABASE_SENSOR_NAME_LENGTH]; //Ten cam bien dang chon
+  char text[STATUS_TEXT_LENGTH + MAX_PATH]; //Thong bao
+  const char *sensor = selected_sensor(sensor_buffer, sizeof(sensor_buffer)); //NULL la tat ca
+  long long exported_count = 0; //So dong da xuat
+
+  if (ask_csv_file_path("measurements", file_path, sizeof(file_path))==false){ //Nguoi dung huy hoac loi
     return; //Khong xuat
   } //Het kiem tra hop thoai
   if (database_export_csv(file_path, selected_range_modifier(), sensor, &exported_count)==false){ //Xuat loi
@@ -1883,6 +2140,23 @@ static void export_csv(void){ //Xuat khoang dang chon ra file CSV
   set_status_message(text); //Hien len
   log_append(DIRECTION_INFORMATION, text); //Ghi log
 } //Het ham export_csv
+
+static void export_mesh_csv(void){ //Xuat bang mesh_statistics trong khoang dang chon ra file CSV
+  char file_path[MAX_PATH]; //Duong dan file
+  char text[STATUS_TEXT_LENGTH + MAX_PATH]; //Thong bao
+  long long exported_count = 0; //So dong da xuat
+
+  if (ask_csv_file_path("mesh_statistics", file_path, sizeof(file_path))==false){ //Nguoi dung huy hoac loi
+    return; //Khong xuat
+  } //Het kiem tra hop thoai
+  if (database_export_mesh_csv(file_path, selected_range_modifier(), &exported_count)==false){ //Xuat loi
+    set_status_error(database_last_error()); //Bao loi
+    return; //That bai
+  } //Het kiem tra xuat
+  snprintf(text, sizeof(text), "Exported %lld mesh rows (%s) to %s", exported_count, selected_range_label(), file_path); //Thong bao
+  set_status_message(text); //Hien len
+  log_append(DIRECTION_INFORMATION, text); //Ghi log
+} //Het ham export_mesh_csv
 
 static void open_database(void){ //Mo measurements.db canh file .exe
   char path[DATABASE_PATH_MAXIMUM_LENGTH]; //Duong dan UTF-8
@@ -2231,6 +2505,8 @@ static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMA
         send_mode_command(true); //Gui SET SENSOR
       } else if (focused==combo_display_mode){ //Dang o ComboBox LCD display
         send_mode_command(false); //Gui SET DISPLAY
+      } else if (focused==combo_advertising_mode){ //Dang o ComboBox BLE mode
+        send_advertising_mode_command(); //Gui SET BLE
       } //Het kiem tra o dang go
       break; //Het phim Enter
     case CONTROL_COMBO_PORT: //ComboBox cong COM
@@ -2257,6 +2533,20 @@ static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMA
         set_simulation_mode(SendMessage(check_simulation, BM_GETCHECK, 0, 0)==BST_CHECKED); //Bat neu duoc tick
       } //Het kiem tra bam
       break; //Het checkbox
+    case CONTROL_CHECK_SIMULATE_MESH: //Checkbox Simulate mesh server
+      if (notification==BN_CLICKED){ //Nguoi dung bam
+        set_mesh_simulation(SendMessage(check_simulate_mesh, BM_GETCHECK, 0, 0)==BST_CHECKED); //Bat neu duoc tick
+      } //Het kiem tra bam
+      break; //Het checkbox mesh
+    case CONTROL_BUTTON_SET_ADVERTISING_MODE: //Nut Apply BLE mode
+      send_advertising_mode_command(); //Gui SET BLE
+      break; //Het nut Apply
+    case CONTROL_BUTTON_TEST_FORGED: //Nut Test forged
+      send_attack_test_command(PROTOCOL_TEST_FORGED_TEXT); //Gui TEST FORGED
+      break; //Het nut Test forged
+    case CONTROL_BUTTON_TEST_REPLAY: //Nut Test replay
+      send_attack_test_command(PROTOCOL_TEST_REPLAY_TEXT); //Gui TEST REPLAY
+      break; //Het nut Test replay
     case CONTROL_BUTTON_SET_PERIOD: //Nut Set chu ky doc
       send_set_command(PROTOCOL_PARAMETER_PERIOD, edit_period, "Period"); //Gui SET PERIOD
       break; //Het nut Set chu ky
@@ -2308,6 +2598,9 @@ static void handle_command(WORD identifier, WORD notification){ //Xu ly WM_COMMA
     case CONTROL_BUTTON_EXPORT: //Nut Export CSV
       export_csv(); //Xuat file
       break; //Het nut Export
+    case CONTROL_BUTTON_EXPORT_MESH: //Nut Export mesh CSV
+      export_mesh_csv(); //Xuat bang mesh_statistics
+      break; //Het nut Export mesh
     case CONTROL_RADIO_TABLE_MEASUREMENTS: //Nut chon bang ban ghi do
     case CONTROL_RADIO_TABLE_REJECTED: //Nut chon bang dong bi loai
       if (notification==BN_CLICKED){ //Nguoi dung bam
@@ -2356,7 +2649,7 @@ static LRESULT CALLBACK main_window_procedure(HWND window, UINT message, WPARAM 
         SetBkColor((HDC)word_parameter, GetSysColor(COLOR_WINDOW)); //Nen chu mau trang
         return (LRESULT)GetSysColorBrush(COLOR_WINDOW); //Co to he thong, khong can xoa
       } //Het kiem tra khung log
-      if ((sensor_cell_color((HWND)long_parameter, &text_color)) || (cloud_status_color((HWND)long_parameter, &text_color))){ //O cam bien hoac dong trang thai cloud can mau rieng
+      if ((sensor_cell_color((HWND)long_parameter, &text_color)) || (cloud_status_color((HWND)long_parameter, &text_color)) || (mesh_text_color((HWND)long_parameter, &text_color))){ //O cam bien, dong trang thai cloud hoac khung Mesh network can mau rieng
         SetTextColor((HDC)word_parameter, text_color); //Xam khi "No data", do khi loi, xanh khi cloud Online
         SetBkColor((HDC)word_parameter, GetSysColor(COLOR_BTNFACE)); //Nen giong cua so
         return (LRESULT)GetSysColorBrush(COLOR_BTNFACE); //Co to he thong, khong can xoa
@@ -2394,6 +2687,7 @@ static LRESULT CALLBACK main_window_procedure(HWND window, UINT message, WPARAM 
         reconnect_tick(); //Thu mo lai cong
       } else if (word_parameter==TIMER_SENSOR_STATE){ //Timer kiem tra cam bien
         refresh_sensor_states(); //Hien "No data" khi qua 3 chu ky
+        refresh_mesh_state(); //Hien "Mesh data stale" khi qua 30 s
         update_cloud_status_line(); //Dem nguoc "Offline - retry in N s"
       } else if (word_parameter==TIMER_COMMAND_RESPONSE){ //Het 1 s cho tra loi
         command_response_timeout(); //Bao "No response"

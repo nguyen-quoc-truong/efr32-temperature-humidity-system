@@ -158,7 +158,50 @@ static void test_configuration_lines(void){ //Thu cac dong CONFIG co khung
   check(framed_line_is_other("CONFIG,PERIOD=,ADV=1000,FILTER=3,SENSOR=ALL,DISPLAY=ALL"), "CONFIG empty number"); //So rong
   check(framed_line_is_other("CONFIG,SPEED=1,ADV=1000,FILTER=3,SENSOR=ALL,DISPLAY=ALL"), "CONFIG unknown key"); //Key la
   check(line_is_other("CONFIG,PERIOD=2000,ADV=1000,FILTER=3,SENSOR=ALL,DISPLAY=ALL"), "CONFIG without frame"); //Khong khung chi hien log
+  recognized = parse_framed("CONFIG,PERIOD=2000,ADV=1000,FILTER=3,SENSOR=ALL,DISPLAY=ALL", &line); //Firmware cu chi gui 5 truong
+  check((recognized) && (line.type==PROTOCOL_LINE_CONFIGURATION) && (line.configuration.has_advertising_mode==false), "CONFIG 5 fields has no BLE"); //Giao dien hien "BLE: -"
+  recognized = parse_framed("CONFIG,PERIOD=2000,ADV=1000,FILTER=3,SENSOR=ALL,DISPLAY=ALL,BLE=SECURE", &line); //Firmware Cau 3
+  check((recognized) && (line.type==PROTOCOL_LINE_CONFIGURATION) && (line.configuration.has_advertising_mode) && (line.configuration.advertising_mode==PROTOCOL_ADVERTISING_MODE_SECURE) && (line.configuration.period_milliseconds==2000), "CONFIG BLE=SECURE"); //Luu kieu goi BLE
+  recognized = parse_framed("CONFIG,BLE=PLAIN,DISPLAY=ALL,SENSOR=DHT22,FILTER=3,ADV=1000,PERIOD=5000", &line); //BLE dung dau
+  check((recognized) && (line.configuration.has_advertising_mode) && (line.configuration.advertising_mode==PROTOCOL_ADVERTISING_MODE_PLAIN) && (line.configuration.sensor_mode==PROTOCOL_SENSOR_MODE_DHT22), "CONFIG BLE=PLAIN different order"); //Khong phu thuoc thu tu
+  check(framed_line_is_other("CONFIG,PERIOD=2000,ADV=1000,FILTER=3,SENSOR=ALL,DISPLAY=ALL,BLE=ENCRYPTED"), "CONFIG unknown BLE value"); //Ten kieu goi la
+  check(framed_line_is_other("CONFIG,PERIOD=2000,ADV=1000,FILTER=3,SENSOR=ALL,DISPLAY=ALL,BLE=secure"), "CONFIG lowercase BLE value"); //Firmware luon gui chu hoa
+  check(framed_line_is_other("CONFIG,PERIOD=2000,ADV=1000,FILTER=3,SENSOR=ALL,BLE=PLAIN,BLE=PLAIN"), "CONFIG duplicated BLE"); //Lap BLE, thieu DISPLAY
 } //Het ham test_configuration_lines
+
+static bool mesh_line_is_invalid(const char *payload, const char *message){ //Kiem tra dong MESH co khung bi tu choi dung ly do
+  protocol_line_t line; //Ket qua phan tich
+  bool recognized = parse_framed(payload, &line); //Phan tich
+
+  return (recognized) && (line.type==PROTOCOL_LINE_INVALID_DATA) && (strcmp(line.message, message)==0); //Dung loai va dung ly do
+} //Het ham mesh_line_is_invalid
+
+static void test_mesh_lines(void){ //Thu cac dong MESH co khung
+  protocol_line_t line; //Ket qua phan tich
+  bool recognized; //Ket qua tra ve
+
+  recognized = parse_framed("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52", &line); //Vi du trong de bai
+  check((recognized) && (line.type==PROTOCOL_LINE_MESH_STATISTICS) && (line.mesh_statistics.received_count==120) && (line.mesh_statistics.lost_count==3) && (line.mesh_statistics.loss_tenths==24) && (line.mesh_statistics.duplicate_count==1) && (line.mesh_statistics.relayed_count==0) && (line.mesh_statistics.restart_count==0) && (line.mesh_statistics.ping_received_count==11) && (line.mesh_statistics.ping_sent_count==12) && (line.mesh_statistics.round_trip_milliseconds==48) && (line.mesh_statistics.average_round_trip_milliseconds==52), "MESH standard order"); //Dung ca 10 gia tri
+  recognized = parse_framed("MESH,AVERAGE_RTT=61,PING=7/7,RTT=33,RESTART=2,RELAYED=15,DUPLICATE=4,LOSS=10.0,LOST=50,RECEIVED=450", &line); //Thu tu nguoc
+  check((recognized) && (line.type==PROTOCOL_LINE_MESH_STATISTICS) && (line.mesh_statistics.received_count==450) && (line.mesh_statistics.lost_count==50) && (line.mesh_statistics.loss_tenths==100) && (line.mesh_statistics.duplicate_count==4) && (line.mesh_statistics.relayed_count==15) && (line.mesh_statistics.restart_count==2) && (line.mesh_statistics.ping_received_count==7) && (line.mesh_statistics.ping_sent_count==7) && (line.mesh_statistics.round_trip_milliseconds==33) && (line.mesh_statistics.average_round_trip_milliseconds==61), "MESH different order"); //Khong phu thuoc thu tu
+  check(protocol_parse_line("$MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52*13", &line) && (line.type==PROTOCOL_LINE_CHECKSUM_ERROR), "MESH wrong checksum"); //Sai checksum khong phai dong MESH
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48", "Wrong field count 8, expected 9"), "MESH missing field"); //Thieu AVERAGE_RTT
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,RTT=52", "Duplicate key RTT"), "MESH duplicate key"); //Lap RTT, thieu AVERAGE_RTT
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52,EXTRA=1", "Wrong field count 10, expected 9"), "MESH extra field"); //Thua truong
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,SPEED=52", "Unknown key SPEED"), "MESH unknown key"); //Khoa la
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT", "Field without '=': AVERAGE_RTT"), "MESH field without value"); //Thieu dau bang
+  check(mesh_line_is_invalid("MESH,RECEIVED=12a,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52", "Invalid RECEIVED value"), "MESH bad number"); //So sai
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52", "Invalid LOSS value"), "MESH LOSS without decimal"); //LOSS=2
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.45,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52", "Invalid LOSS value"), "MESH LOSS two decimals"); //LOSS=2.45
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=a.b,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52", "Invalid LOSS value"), "MESH LOSS letters"); //LOSS=a.b
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52", "Invalid LOSS value"), "MESH LOSS without integer part"); //LOSS=.4
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=5,RTT=48,AVERAGE_RTT=52", "Invalid PING value"), "MESH PING without slash"); //PING=5
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=6/5,RTT=48,AVERAGE_RTT=52", "Invalid PING value"), "MESH PING received above sent"); //PING=6/5
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=x/5,RTT=48,AVERAGE_RTT=52", "Invalid PING value"), "MESH PING letter"); //PING=x/5
+  check(mesh_line_is_invalid("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=1/2/3,RTT=48,AVERAGE_RTT=52", "Invalid PING value"), "MESH PING two slashes"); //PING=1/2/3
+  check(mesh_line_is_invalid("MESH,RECEIVED=1,LOST=1,LOSS=1.0,DUPLICATE=1,RELAYED=1,RESTART=1,PING=1/1,RTT=1,AVERAGE_RTT=1,A=1,B=2,C=3", "Too many fields, expected 9"), "MESH too many fields"); //Vuot FIELD_MAXIMUM_COUNT
+  check(line_is_other("MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52"), "MESH without frame"); //Khong khung chi hien log
+} //Het ham test_mesh_lines
 
 static bool message_line_is(const char *payload, protocol_line_type_t type, const char *message){ //Kiem tra dong OK, ERROR, STATUS co khung dung loai va noi dung
   protocol_line_t line; //Ket qua phan tich
@@ -309,6 +352,11 @@ static void test_mode_commands(void){ //Thu tao lenh SET SENSOR, SET DISPLAY va 
   check((protocol_parse_display_mode("HUMIDITY", &display_mode)) && (display_mode==PROTOCOL_DISPLAY_MODE_HUMIDITY), "Parse display mode HUMIDITY"); //Doi ten
   check(protocol_parse_display_mode("HUMID", &display_mode)==false, "Parse display mode unknown"); //Ten la
   check((strcmp(protocol_sensor_mode_name(PROTOCOL_SENSOR_MODE_AHT20), "AHT20")==0) && (strcmp(protocol_display_mode_name(PROTOCOL_DISPLAY_MODE_ALL), "ALL")==0), "Mode names"); //Ten dung bang firmware
+  check((protocol_build_advertising_command(PROTOCOL_ADVERTISING_MODE_PLAIN, command, sizeof(command))) && (strcmp(command, "SET BLE PLAIN")==0), "SET BLE PLAIN"); //Lenh hop le
+  check((protocol_build_advertising_command(PROTOCOL_ADVERTISING_MODE_SECURE, command, sizeof(command))) && (strcmp(command, "SET BLE SECURE")==0), "SET BLE SECURE"); //Lenh hop le
+  check(protocol_build_advertising_command(PROTOCOL_ADVERTISING_MODE_COUNT, command, sizeof(command))==false, "SET BLE invalid mode"); //Ngoai bang
+  check(protocol_build_advertising_command(PROTOCOL_ADVERTISING_MODE_SECURE, command, 8)==false, "SET BLE buffer too small"); //Bo dem nho
+  check(strcmp(protocol_advertising_mode_name(PROTOCOL_ADVERTISING_MODE_SECURE), "SECURE")==0, "Advertising mode name"); //Ten dung giao thuc
 } //Het ham test_mode_commands
 
 static void test_unsigned_parser(void){ //Thu ham doi chuoi sang so
@@ -342,6 +390,10 @@ static void test_command_parser(void){ //Thu phan tich lenh dung cho mo phong
   check((protocol_parse_command("SET SENSOR AHT20", &command)) && (command.type==PROTOCOL_COMMAND_SET_SENSOR) && (command.value==PROTOCOL_SENSOR_MODE_AHT20), "Command SET SENSOR AHT20"); //Lenh chuan
   check((protocol_parse_command("SET SENSOR SHT31", &command)==false) && (command.type==PROTOCOL_COMMAND_UNKNOWN), "Command SET SENSOR unknown name"); //Firmware tra UNKNOWN COMMAND
   check(protocol_parse_command("SET DISPLAY", &command)==false, "Command SET DISPLAY missing name"); //Thieu ten
+  check((protocol_parse_command("set ble secure", &command)) && (command.type==PROTOCOL_COMMAND_SET_BLE) && (command.value==PROTOCOL_ADVERTISING_MODE_SECURE), "Command set ble secure"); //Khong phan biet hoa thuong
+  check((protocol_parse_command("SET BLE OPEN", &command)==false) && (command.type==PROTOCOL_COMMAND_UNKNOWN), "Command SET BLE unknown name"); //Ten la
+  check((protocol_parse_command("TEST FORGED", &command)) && (command.type==PROTOCOL_COMMAND_TEST_FORGED), "Command TEST FORGED"); //Lenh thu gia mao
+  check((protocol_parse_command("test replay", &command)) && (command.type==PROTOCOL_COMMAND_TEST_REPLAY), "Command test replay"); //Lenh thu phat lai
 } //Het ham test_command_parser
 
 static void test_command_round_trip(void){ //Lenh PC tao ra phai duoc bo phan tich giong firmware chap nhan
@@ -353,12 +405,16 @@ static void test_command_round_trip(void){ //Lenh PC tao ra phai duoc bo phan ti
   check((protocol_build_set_command(PROTOCOL_PARAMETER_ADVERTISING, 10240, command, sizeof(command))) && (protocol_build_frame(command, framed, sizeof(framed))) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_SET_ADVERTISING) && (parsed.value==10240), "Round trip SET ADV 10240"); //Lenh SET so
   check((protocol_build_frame(PROTOCOL_GET_CONFIGURATION_TEXT, framed, sizeof(framed))) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_GET_CONFIGURATION), "Round trip GET CONFIG"); //Lenh hoi cau hinh
   check((protocol_build_frame(PROTOCOL_RESET_CONFIGURATION_TEXT, framed, sizeof(framed))) && (strcmp(framed, "$RESET CONFIG*7F")==0) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_RESET_CONFIGURATION), "Round trip RESET CONFIG"); //Lenh co khung, checksum tinh tay
+  check((protocol_build_advertising_command(PROTOCOL_ADVERTISING_MODE_SECURE, command, sizeof(command))) && (protocol_build_frame(command, framed, sizeof(framed))) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_SET_BLE) && (parsed.value==PROTOCOL_ADVERTISING_MODE_SECURE), "Round trip SET BLE SECURE"); //Lenh co khung
+  check((protocol_build_frame(PROTOCOL_TEST_FORGED_TEXT, framed, sizeof(framed))) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_TEST_FORGED), "Round trip TEST FORGED"); //Lenh co khung
+  check((protocol_build_frame(PROTOCOL_TEST_REPLAY_TEXT, framed, sizeof(framed))) && (protocol_parse_command(framed, &parsed)) && (parsed.type==PROTOCOL_COMMAND_TEST_REPLAY), "Round trip TEST REPLAY"); //Lenh co khung
 } //Het ham test_command_round_trip
 
 int main(void){ //Chay tat ca phep thu
   test_frames(); //Khung va checksum
   test_data_lines(); //Dong DATA
   test_configuration_lines(); //Dong CONFIG
+  test_mesh_lines(); //Dong MESH
   test_message_lines(); //Dong OK, ERROR, STATUS
   test_sensor_events(); //Su kien cam bien
   test_garbage_lines(); //Dong rac, dong qua dai
