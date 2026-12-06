@@ -24,6 +24,11 @@
 #define PROTOCOL_RESET_ACCEPTED_TEXT "RESET" //Noi dung dong OK tra loi lenh RESET CONFIG
 #define PROTOCOL_STATUS_CONFIGURATION_LOADED "CONFIG LOADED" //STATUS luc khoi dong: doc duoc cau hinh da luu trong flash
 #define PROTOCOL_STATUS_CONFIGURATION_DEFAULT "CONFIG DEFAULT" //STATUS luc khoi dong: chua luu hoac du lieu hong, dung mac dinh
+#define PROTOCOL_STATUS_MESH_SERVER_STARTED "MESH SERVER STARTED" //STATUS luc mesh_server khoi dong
+#define PROTOCOL_STATUS_SENSOR_NODE_RESTARTED "SENSOR NODE RESTARTED" //STATUS khi mesh_server thay sensor_node vua khoi dong lai
+#define PROTOCOL_TEST_FORGED_TEXT "TEST FORGED" //Lenh yeu cau sensor_node gui 1 goi gia mao sai MAC
+#define PROTOCOL_TEST_REPLAY_TEXT "TEST REPLAY" //Lenh yeu cau sensor_node phat lai 1 goi cu
+#define PROTOCOL_ADVERTISING_ACCEPTED_TEXT "BLE" //Noi dung dong OK tra loi lenh SET BLE
 
 typedef enum{ //Cac loai dong board gui len
   PROTOCOL_LINE_DATA, //Dong du lieu DATA,<sequence>,<cam bien>,<nhiet do>,<do am>
@@ -31,7 +36,8 @@ typedef enum{ //Cac loai dong board gui len
   PROTOCOL_LINE_OK, //Lenh thanh cong: OK,<PERIOD|ADV|FILTER|SENSOR|DISPLAY|RESET>
   PROTOCOL_LINE_ERROR, //Board bao loi: ERROR,<noi dung loi>
   PROTOCOL_LINE_STATUS, //Board bao trang thai: STATUS,<noi dung>, vi du STATUS,AHT20 CONNECTED
-  PROTOCOL_LINE_INVALID_DATA, //Dong bat dau bang DATA nhung sai cu phap, message chua ly do
+  PROTOCOL_LINE_MESH_STATISTICS, //Thong ke mang mesh: MESH,RECEIVED=<n>,LOST=<n>,LOSS=<a.b>,...
+  PROTOCOL_LINE_INVALID_DATA, //Dong bat dau bang DATA hoac MESH nhung sai cu phap, message chua ly do
   PROTOCOL_LINE_CHECKSUM_ERROR, //Dong bat dau bang '$' nhung sai checksum hoac sai khung, message chua chi tiet
   PROTOCOL_LINE_OTHER //Dong khong co khung nhu log khoi dong, chi hien trong log tho
 } protocol_line_type_t; //Kieu dong da phan tich
@@ -58,6 +64,12 @@ typedef enum{ //Noi dung man hinh LCD, dung thu tu bang display_mode_names cua f
   PROTOCOL_DISPLAY_MODE_COUNT //So che do, khong phai che do
 } protocol_display_mode_t; //Gia tri DISPLAY trong CONFIG va lenh SET DISPLAY
 
+typedef enum{ //Kieu goi quang ba BLE cua sensor_node
+  PROTOCOL_ADVERTISING_MODE_PLAIN, //Goi khong ma hoa
+  PROTOCOL_ADVERTISING_MODE_SECURE, //Goi co ma hoa va MAC chong gia mao, phat lai
+  PROTOCOL_ADVERTISING_MODE_COUNT //So che do, khong phai che do
+} protocol_advertising_mode_t; //Gia tri BLE trong CONFIG va lenh SET BLE
+
 typedef enum{ //Cac thong so cau hinh duoc
   PROTOCOL_PARAMETER_PERIOD, //Chu ky doc cam bien, ms
   PROTOCOL_PARAMETER_ADVERTISING, //Chu ky quang ba BLE, ms
@@ -72,6 +84,9 @@ typedef enum{ //Cac loai lenh PC gui xuong, dung cho che do mo phong
   PROTOCOL_COMMAND_SET_DISPLAY, //Lenh SET DISPLAY <ALL|TEMPERATURE|HUMIDITY>
   PROTOCOL_COMMAND_GET_CONFIGURATION, //Lenh GET CONFIG
   PROTOCOL_COMMAND_RESET_CONFIGURATION, //Lenh RESET CONFIG
+  PROTOCOL_COMMAND_SET_BLE, //Lenh SET BLE <PLAIN|SECURE>
+  PROTOCOL_COMMAND_TEST_FORGED, //Lenh TEST FORGED
+  PROTOCOL_COMMAND_TEST_REPLAY, //Lenh TEST REPLAY
   PROTOCOL_COMMAND_CHECKSUM_ERROR, //Lenh co khung nhung sai checksum, board tra ERROR,CHECKSUM
   PROTOCOL_COMMAND_UNKNOWN //Lenh sai cu phap
 } protocol_command_type_t; //Kieu lenh da phan tich
@@ -97,12 +112,28 @@ typedef struct{ //Cau hinh cua board
   uint32_t filter_window; //So mau loc trung binh truot
   protocol_sensor_mode_t sensor_mode; //Cam bien dang doc
   protocol_display_mode_t display_mode; //Noi dung man hinh LCD
+  protocol_advertising_mode_t advertising_mode; //Kieu goi BLE, chi co nghia khi has_advertising_mode la true
+  bool has_advertising_mode; //CONFIG co truong BLE, firmware cu chi gui 5 truong
 } protocol_configuration_t; //Du lieu tu dong CONFIG
+
+typedef struct{ //Thong ke mang mesh do mesh_server gui moi 10 s
+  uint32_t received_count; //So goi du lieu nhan duoc
+  uint32_t lost_count; //So goi bi mat theo sequence
+  uint32_t loss_tenths; //Ty le mat goi tinh bang phan nghin, 24 la 2.4 %
+  uint32_t duplicate_count; //So goi trung lap
+  uint32_t relayed_count; //So goi da chuyen tiep
+  uint32_t restart_count; //So lan sensor_node khoi dong lai
+  uint32_t ping_received_count; //So ping duoc tra loi
+  uint32_t ping_sent_count; //So ping da gui
+  uint32_t round_trip_milliseconds; //Thoi gian di ve cua ping gan nhat
+  uint32_t average_round_trip_milliseconds; //Thoi gian di ve trung binh
+} protocol_mesh_statistics_t; //Du lieu tu dong MESH
 
 typedef struct{ //Ket qua phan tich 1 dong
   protocol_line_type_t type; //Loai dong, quyet dinh truong nao co nghia
   protocol_measurement_t measurement; //Chi co nghia khi type la PROTOCOL_LINE_DATA
   protocol_configuration_t configuration; //Chi co nghia khi type la PROTOCOL_LINE_CONFIGURATION
+  protocol_mesh_statistics_t mesh_statistics; //Chi co nghia khi type la PROTOCOL_LINE_MESH_STATISTICS
   char message[PROTOCOL_MESSAGE_MAXIMUM_LENGTH]; //Noi dung sau "OK,", "ERROR,", "STATUS," hoac ly do dong DATA sai
 } protocol_line_t; //1 dong da tach truong
 
@@ -138,6 +169,9 @@ bool protocol_parse_sensor_mode(const char *text, protocol_sensor_mode_t *mode);
 bool protocol_parse_display_mode(const char *text, protocol_display_mode_t *mode); //Doi ten sang che do man hinh, phan biet chu hoa
 bool protocol_build_sensor_command(protocol_sensor_mode_t mode, char *buffer, size_t size); //Tao lenh "SET SENSOR <ten>", false neu che do sai
 bool protocol_build_display_command(protocol_display_mode_t mode, char *buffer, size_t size); //Tao lenh "SET DISPLAY <ten>", false neu che do sai
+const char *protocol_advertising_mode_name(protocol_advertising_mode_t mode); //Ten che do trong giao thuc: PLAIN, SECURE
+bool protocol_parse_advertising_mode(const char *text, protocol_advertising_mode_t *mode); //Doi ten sang kieu goi BLE, phan biet chu hoa
+bool protocol_build_advertising_command(protocol_advertising_mode_t mode, char *buffer, size_t size); //Tao lenh "SET BLE <ten>", false neu che do sai
 bool protocol_parse_command(const char *line, protocol_command_t *command); //Phan tich lenh giong firmware: bo khung neu co, sai checksum cho loai PROTOCOL_COMMAND_CHECKSUM_ERROR, khong phan biet chu hoa chu thuong
 
 #endif //Het PROTOCOL_H

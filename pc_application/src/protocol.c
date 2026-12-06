@@ -4,15 +4,33 @@
 #include <string.h> //Ham strncmp, strcmp, strchr, strlen
 #include "protocol.h" //Khai bao cac ham cua module nay
 
-#define FIELD_MAXIMUM_COUNT 8 //So truong toi da trong 1 dong, du cho DATA va CONFIG
+#define FIELD_MAXIMUM_COUNT 12 //So truong toi da trong 1 dong, du cho DATA, CONFIG va MESH
 #define DATA_FIELD_COUNT 5 //DATA,<sequence>,<cam bien>,<nhiet do>,<do am>
 #define CONFIGURATION_FIELD_COUNT 6 //CONFIG,PERIOD=..,ADV=..,FILTER=..,SENSOR=..,DISPLAY=..
 #define CONFIGURATION_FIELD_COUNT_WITH_BLE 7 //Firmware Cau 3 gui them BLE=PLAIN|SECURE
+#define MESH_FIELD_COUNT 10 //MESH va 9 truong KEY=<gia tri>
+#define MESH_KEY_MAXIMUM_LENGTH 16 //Do dai toi da ten khoa MESH dua vao ly do loi
 #define NUMBER_MAXIMUM_DIGITS 12 //So chu so toi da cua 1 gia tri do, chong chuoi rac rat dai
 #define FIRMWARE_LINE_BUFFER_SIZE 48 //Bo dem dong lenh cua firmware, tinh ca khung va '\0'
 
 static const char *const SENSOR_MODE_NAMES[PROTOCOL_SENSOR_MODE_COUNT] = {"ALL", "DHT22", "AHT20"}; //Ten che do cam bien, cung thu tu enum va bang cua firmware
 static const char *const DISPLAY_MODE_NAMES[PROTOCOL_DISPLAY_MODE_COUNT] = {"ALL", "TEMPERATURE", "HUMIDITY"}; //Ten che do man hinh, cung thu tu enum va bang cua firmware
+static const char *const ADVERTISING_MODE_NAMES[PROTOCOL_ADVERTISING_MODE_COUNT] = {"PLAIN", "SECURE"}; //Ten kieu goi BLE, cung thu tu enum
+
+typedef enum{ //Cac khoa trong dong MESH
+  MESH_KEY_RECEIVED, //RECEIVED=<n>
+  MESH_KEY_LOST, //LOST=<n>
+  MESH_KEY_LOSS, //LOSS=<a>.<b>
+  MESH_KEY_DUPLICATE, //DUPLICATE=<n>
+  MESH_KEY_RELAYED, //RELAYED=<n>
+  MESH_KEY_RESTART, //RESTART=<n>
+  MESH_KEY_PING, //PING=<nhan>/<gui>
+  MESH_KEY_ROUND_TRIP, //RTT=<ms>
+  MESH_KEY_AVERAGE_ROUND_TRIP, //AVERAGE_RTT=<ms>
+  MESH_KEY_COUNT //So khoa, khong phai khoa
+} mesh_key_t; //Chi so khoa MESH
+
+static const char *const MESH_KEY_NAMES[MESH_KEY_COUNT] = {"RECEIVED", "LOST", "LOSS", "DUPLICATE", "RELAYED", "RESTART", "PING", "RTT", "AVERAGE_RTT"}; //Ten khoa, cung thu tu enum mesh_key_t
 
 void protocol_line_assembler_reset(protocol_line_assembler_t *assembler){ //Xoa trang thai bo ghep dong
   assembler->length = 0; //Chua co ky tu nao
@@ -291,15 +309,111 @@ static bool parse_configuration_line(char *fields[], size_t field_count, protoco
     } else if ((display_found==false) && (parse_key_name(fields[index], "DISPLAY=", DISPLAY_MODE_NAMES, PROTOCOL_DISPLAY_MODE_COUNT, &value))){ //Truong DISPLAY
       result->configuration.display_mode = (protocol_display_mode_t)value; //Luu che do man hinh
       display_found = true; //Danh dau da co
-    } else if ((ble_found==false) && ((strcmp(fields[index], "BLE=PLAIN")==0) || (strcmp(fields[index], "BLE=SECURE")==0))){ //Truong BLE cua firmware moi
-      ble_found = true; //Chap nhan nhung chua hien tren giao dien
+    } else if ((ble_found==false) && (parse_key_name(fields[index], "BLE=", ADVERTISING_MODE_NAMES, PROTOCOL_ADVERTISING_MODE_COUNT, &value))){ //Truong BLE cua firmware moi
+      result->configuration.advertising_mode = (protocol_advertising_mode_t)value; //Luu kieu goi BLE
+      result->configuration.has_advertising_mode = true; //Danh dau CONFIG co BLE
+      ble_found = true; //Danh dau da co
     } else { //Truong la, ten che do la hoac bi lap
       return false; //Sai cu phap
     } //Het phan loai truong
   } //Het vong lap truong
-  result->type = PROTOCOL_LINE_CONFIGURATION; //Du 5 truong vi da duyet dung 5 truong khong lap
+  result->type = PROTOCOL_LINE_CONFIGURATION; //Du 5 truong vi da duyet dung 5 truong khong lap, CONFIG 6 truong thi has_advertising_mode van false do memset
   return true; //Phan tich thanh cong
 } //Het ham parse_configuration_line
+
+static bool parse_loss_tenths(const char *text, uint32_t *tenths){ //Doc LOSS dang <so nguyen>.<1 chu so>, tra ve phan nghin
+  char integer_text[NUMBER_MAXIMUM_DIGITS + 1]; //Phan nguyen
+  const char *dot = strchr(text, '.'); //Vi tri dau cham
+  size_t integer_length; //So chu so phan nguyen
+  uint32_t integer_part; //Gia tri phan nguyen
+
+  if ((dot==NULL) || (isdigit((unsigned char)dot[1])==0) || (dot[2]!='\0')){ //Thieu dau cham hoac sau dau cham khong phai dung 1 chu so
+    return false; //Sai cu phap
+  } //Het kiem tra phan thap phan
+  integer_length = (size_t)(dot - text); //So ky tu truoc dau cham
+  if ((integer_length==0) || (integer_length>NUMBER_MAXIMUM_DIGITS)){ //Khong co phan nguyen hoac qua dai
+    return false; //Sai cu phap
+  } //Het kiem tra do dai phan nguyen
+  memcpy(integer_text, text, integer_length); //Chep phan nguyen
+  integer_text[integer_length] = '\0'; //Ket thuc chuoi
+  if ((protocol_parse_unsigned(integer_text, &integer_part)==false) || (integer_part>(UINT32_MAX - 9)/10)){ //Khong phai so hoac nhan 10 bi tran
+    return false; //Sai cu phap
+  } //Het kiem tra phan nguyen
+  *tenths = integer_part*10 + (uint32_t)(dot[1] - '0'); //Vi du "2.4" thanh 24
+  return true; //Thanh cong
+} //Het ham parse_loss_tenths
+
+static bool parse_ping(char *text, uint32_t *received_count, uint32_t *sent_count){ //Doc PING dang <nhan>/<gui>, sua truc tiep text
+  char *slash = strchr(text, '/'); //Vi tri dau gach cheo
+
+  if (slash==NULL){ //Thieu dau gach cheo
+    return false; //Sai cu phap
+  } //Het kiem tra dau gach cheo
+  *slash = '\0'; //Cat thanh 2 so
+  if ((protocol_parse_unsigned(text, received_count)==false) || (protocol_parse_unsigned(slash + 1, sent_count)==false)){ //1 trong 2 khong phai so, ke ca co them dau '/'
+    return false; //Sai cu phap
+  } //Het kiem tra 2 so
+  return *received_count<=*sent_count; //Khong the nhan nhieu tra loi hon so ping da gui
+} //Het ham parse_ping
+
+static bool parse_mesh_line(char *fields[], size_t field_count, protocol_line_t *result){ //Phan tich MESH,RECEIVED=..,LOST=..,LOSS=..,DUPLICATE=..,RELAYED=..,RESTART=..,PING=../..,RTT=..,AVERAGE_RTT=..
+  char reason[PROTOCOL_MESSAGE_MAXIMUM_LENGTH]; //Ly do sai cu phap
+  bool found[MESH_KEY_COUNT] = {false}; //Khoa da gap
+  uint32_t values[MESH_KEY_COUNT] = {0}; //Gia tri theo khoa, PING luu so nhan, LOSS luu phan nghin
+  uint32_t ping_sent_count = 0; //So ping da gui
+  uint32_t key; //Khoa cua truong dang doc
+  char *equal_sign; //Vi tri dau bang
+  bool valid; //Gia tri dung cu phap
+  size_t index; //Chi so truong
+
+  if (field_count>FIELD_MAXIMUM_COUNT){ //split_fields bao qua nhieu truong
+    return set_invalid_data(result, "Too many fields, expected 9"); //Sai cu phap
+  } //Het kiem tra qua nhieu truong
+  if (field_count!=MESH_FIELD_COUNT){ //Phai dung 9 truong sau MESH
+    snprintf(reason, sizeof(reason), "Wrong field count %u, expected 9", (unsigned int)(field_count - 1)); //Ghi so truong nhan duoc, khong tinh MESH
+    return set_invalid_data(result, reason); //Sai cu phap
+  } //Het kiem tra so truong
+  for (index = 1; index<field_count; index++){ //Duyet 9 truong, chap nhan moi thu tu
+    equal_sign = strchr(fields[index], '='); //Tach khoa va gia tri
+    if (equal_sign==NULL){ //Khong co dau bang
+      snprintf(reason, sizeof(reason), "Field without '=': %.40s", fields[index]); //Ghi truong sai
+      return set_invalid_data(result, reason); //Sai cu phap
+    } //Het kiem tra dau bang
+    *equal_sign = '\0'; //Cat ten khoa
+    if (find_name(fields[index], MESH_KEY_NAMES, MESH_KEY_COUNT, &key)==false){ //Khoa la
+      snprintf(reason, sizeof(reason), "Unknown key %.*s", MESH_KEY_MAXIMUM_LENGTH, fields[index]); //Ghi ten khoa
+      return set_invalid_data(result, reason); //Sai cu phap
+    } //Het kiem tra ten khoa
+    if (found[key]){ //Khoa xuat hien lan 2
+      snprintf(reason, sizeof(reason), "Duplicate key %s", MESH_KEY_NAMES[key]); //Ghi ten khoa
+      return set_invalid_data(result, reason); //Sai cu phap
+    } //Het kiem tra lap khoa
+    found[key] = true; //Danh dau da gap
+    if (key==MESH_KEY_LOSS){ //Ty le mat goi
+      valid = parse_loss_tenths(equal_sign + 1, &values[key]); //Dang <so>.<1 chu so>
+    } else if (key==MESH_KEY_PING){ //So ping
+      valid = parse_ping(equal_sign + 1, &values[key], &ping_sent_count); //Dang <nhan>/<gui>
+    } else { //Cac khoa con lai la so nguyen khong dau
+      valid = protocol_parse_unsigned(equal_sign + 1, &values[key]); //Doc so
+    } //Het chon cach doc gia tri
+    if (valid==false){ //Gia tri sai
+      snprintf(reason, sizeof(reason), "Invalid %s value", MESH_KEY_NAMES[key]); //Vi du "Invalid LOSS value"
+      return set_invalid_data(result, reason); //Sai cu phap
+    } //Het kiem tra gia tri
+  } //Het vong lap truong, du 9 truong khong lap va khong la nen moi khoa co dung 1 lan
+  result->mesh_statistics.received_count = values[MESH_KEY_RECEIVED]; //So goi nhan
+  result->mesh_statistics.lost_count = values[MESH_KEY_LOST]; //So goi mat
+  result->mesh_statistics.loss_tenths = values[MESH_KEY_LOSS]; //Ty le mat, phan nghin
+  result->mesh_statistics.duplicate_count = values[MESH_KEY_DUPLICATE]; //So goi trung
+  result->mesh_statistics.relayed_count = values[MESH_KEY_RELAYED]; //So goi chuyen tiep
+  result->mesh_statistics.restart_count = values[MESH_KEY_RESTART]; //So lan sensor_node khoi dong lai
+  result->mesh_statistics.ping_received_count = values[MESH_KEY_PING]; //So ping duoc tra loi
+  result->mesh_statistics.ping_sent_count = ping_sent_count; //So ping da gui
+  result->mesh_statistics.round_trip_milliseconds = values[MESH_KEY_ROUND_TRIP]; //RTT gan nhat
+  result->mesh_statistics.average_round_trip_milliseconds = values[MESH_KEY_AVERAGE_ROUND_TRIP]; //RTT trung binh
+  result->type = PROTOCOL_LINE_MESH_STATISTICS; //Danh dau dong MESH
+  return true; //Phan tich thanh cong
+} //Het ham parse_mesh_line
 
 static bool parse_message_line(const char *line, const char *prefix, protocol_line_type_t type, protocol_line_t *result){ //Phan tich OK,<..>, ERROR,<..> hoac STATUS,<..>
   size_t prefix_length = strlen(prefix); //Do dai "OK,", "ERROR," hoac "STATUS,"
@@ -363,6 +477,9 @@ bool protocol_parse_line(const char *line, protocol_line_t *result){ //Phan tich
   if (strcmp(fields[0], "DATA")==0){ //Dong du lieu do, ke ca khi qua nhieu truong
     return parse_data_line(fields, field_count, result); //Phan tich DATA
   } //Het kiem tra DATA
+  if (strcmp(fields[0], "MESH")==0){ //Dong thong ke mesh, ke ca khi qua nhieu truong
+    return parse_mesh_line(fields, field_count, result); //Phan tich MESH
+  } //Het kiem tra MESH
   if (field_count>FIELD_MAXIMUM_COUNT){ //Qua nhieu truong
     return false; //Dong khac
   } //Het kiem tra so truong
@@ -558,6 +675,33 @@ bool protocol_build_display_command(protocol_display_mode_t mode, char *buffer, 
   return (written>0) && ((size_t)written<size); //Phai vua bo dem
 } //Het ham protocol_build_display_command
 
+const char *protocol_advertising_mode_name(protocol_advertising_mode_t mode){ //Ten kieu goi BLE
+  if ((unsigned int)mode>=PROTOCOL_ADVERTISING_MODE_COUNT){ //Gia tri ngoai bang
+    return "UNKNOWN"; //Khong dung toi
+  } //Het kiem tra pham vi
+  return ADVERTISING_MODE_NAMES[mode]; //Tra ten trong bang
+} //Het ham protocol_advertising_mode_name
+
+bool protocol_parse_advertising_mode(const char *text, protocol_advertising_mode_t *mode){ //Doi ten sang kieu goi BLE
+  uint32_t index; //Vi tri trong bang ten
+
+  if (find_name(text, ADVERTISING_MODE_NAMES, PROTOCOL_ADVERTISING_MODE_COUNT, &index)==false){ //Ten la
+    return false; //Sai
+  } //Het kiem tra ten
+  *mode = (protocol_advertising_mode_t)index; //Vi tri chinh la gia tri enum
+  return true; //Thanh cong
+} //Het ham protocol_parse_advertising_mode
+
+bool protocol_build_advertising_command(protocol_advertising_mode_t mode, char *buffer, size_t size){ //Tao lenh SET BLE
+  int written; //So ky tu snprintf ghi
+
+  if ((unsigned int)mode>=PROTOCOL_ADVERTISING_MODE_COUNT){ //Che do sai
+    return false; //Khong tao lenh
+  } //Het kiem tra che do
+  written = snprintf(buffer, size, "SET BLE %s", ADVERTISING_MODE_NAMES[mode]); //Vi du "SET BLE SECURE"
+  return (written>0) && ((size_t)written<size); //Phai vua bo dem
+} //Het ham protocol_build_advertising_command
+
 static bool parse_command_number(const char *text, uint32_t *value){ //Doc so trong lenh, so qua lon thanh UINT32_MAX nhu strtoul cua firmware
   const char *cursor = text; //Ky tu dang kiem tra
 
@@ -609,6 +753,12 @@ bool protocol_parse_command(const char *line, protocol_command_t *command){ //Ph
     command->type = PROTOCOL_COMMAND_GET_CONFIGURATION; //Lenh GET CONFIG
   } else if (strcmp(upper, PROTOCOL_RESET_CONFIGURATION_TEXT)==0){ //Lenh tra cau hinh ve mac dinh
     command->type = PROTOCOL_COMMAND_RESET_CONFIGURATION; //Lenh RESET CONFIG
+  } else if ((strncmp(upper, "SET BLE ", 8)==0) && (find_name(upper + 8, ADVERTISING_MODE_NAMES, PROTOCOL_ADVERTISING_MODE_COUNT, &command->value))){ //8 = do dai "SET BLE "
+    command->type = PROTOCOL_COMMAND_SET_BLE; //Lenh chon kieu goi BLE
+  } else if (strcmp(upper, PROTOCOL_TEST_FORGED_TEXT)==0){ //Lenh thu goi gia mao
+    command->type = PROTOCOL_COMMAND_TEST_FORGED; //Lenh TEST FORGED
+  } else if (strcmp(upper, PROTOCOL_TEST_REPLAY_TEXT)==0){ //Lenh thu phat lai goi cu
+    command->type = PROTOCOL_COMMAND_TEST_REPLAY; //Lenh TEST REPLAY
   } //Het phan loai lenh
   return command->type!=PROTOCOL_COMMAND_UNKNOWN; //true neu nhan ra lenh
 } //Het ham protocol_parse_command

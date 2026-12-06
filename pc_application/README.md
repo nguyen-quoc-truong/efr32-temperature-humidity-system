@@ -22,6 +22,10 @@ Chức năng:
   lệnh hỏng hoặc bị mất) để thử khi chưa có board.
 - **Reset config**: gửi `RESET CONFIG`, board trả `OK,RESET` rồi `CONFIG,...` mặc định; lúc khởi động board báo cấu hình
   lấy từ flash (`STATUS,CONFIG LOADED`) hay mặc định (`STATUS,CONFIG DEFAULT`).
+- **BLE mode** (Câu 3): hiện `BLE: PLAIN`/`BLE: SECURE` (firmware cũ không có trường này thì `BLE: -`), đổi bằng `SET BLE`;
+  nút **Test forged** / **Test replay** gửi `TEST FORGED` / `TEST REPLAY` để demo chống giả mạo và phát lại (chỉ bật khi BLE=SECURE).
+- Khung **Mesh network**: hiện dòng `MESH` do `firmware/mesh_server` gửi mỗi 10 s (gói nhận/mất/trùng/chuyển tiếp, ping, RTT,
+  ước lượng trễ một chiều), lưu vào bảng `mesh_statistics`, **Export mesh CSV**. Xem [Mesh network](#mesh-network).
 - **Đồng bộ lên Supabase** (PostgreSQL online) trên thread riêng: đăng nhập email/mật khẩu, tự làm mới token, gửi lô
   100 bản ghi mỗi 5 s, mất mạng thì giữ dữ liệu trong SQLite và thử lại 5/10/20/40/60 s, bản ghi bị cloud từ chối được
   đánh dấu riêng; **Verify cloud** so số bản ghi 7 ngày giữa SQLite và cloud; **Download from cloud** truy vấn có lọc
@@ -36,10 +40,10 @@ pc_application/
 │   ├── main.c                WinMain, vòng lặp thông điệp
 │   ├── main_window.c/.h      Tạo control, bố trí, xử lý sự kiện, kết nối lại, nối các module
 │   ├── serial_port.c/.h      Liệt kê/mở/đóng cổng COM, thread đọc, hàm ghi
-│   ├── protocol.c/.h         Tách khung, kiểm checksum, phân tích dòng (DATA, CONFIG, OK, ERROR, STATUS), tạo lệnh có khung (không phụ thuộc Win32)
-│   ├── database.c/.h         SQLite: nâng cấp schema, kiểm tra giá trị, insert, thống kê, so sánh, lịch sử, xuất CSV
+│   ├── protocol.c/.h         Tách khung, kiểm checksum, phân tích dòng (DATA, CONFIG, MESH, OK, ERROR, STATUS), tạo lệnh có khung (không phụ thuộc Win32)
+│   ├── database.c/.h         SQLite: nâng cấp schema, kiểm tra giá trị, insert, thống kê, so sánh, lịch sử, xuất CSV, bảng mesh_statistics
 │   ├── chart.c/.h            Control đồ thị "MeasurementChart" (GDI, double buffering, nhiều cảm biến)
-│   ├── simulation.c/.h       Chế độ mô phỏng DHT22 + AHT20 (nhớ cấu hình như flash, trả lời RESET CONFIG)
+│   ├── simulation.c/.h       Chế độ mô phỏng DHT22 + AHT20 (nhớ cấu hình như flash, trả lời RESET CONFIG, SET BLE, TEST), mô phỏng mesh_server
 │   ├── cloud_settings.c/.h   Đọc/ghi cloud_settings.ini (GetPrivateProfileString), kiểm tra URL và loại khóa
 │   ├── cloud_sync.c/.h       Thread đồng bộ Supabase: đăng nhập, refresh token, gửi lô, thử lại, Verify, Download
 │   ├── cloud_dialogs.c/.h    Hộp thoại Cloud settings, bảng Verify cloud, cửa sổ Download from cloud (không cần .rc)
@@ -130,6 +134,13 @@ objdump -p build/temperature_humidity_monitor.exe | Select-String "DLL Name"
    và ComboBox để chúng được điền lại theo CONFIG mới. Log ghi `Board configuration reset to defaults, waiting for CONFIG`.
 7. Lúc board khởi động: `$STATUS,CONFIG LOADED*XX` (cấu hình đọc từ flash) hiện `Board started: configuration loaded from flash`,
    `$STATUS,CONFIG DEFAULT*XX` (flash trống hoặc hỏng) hiện `Board started: default configuration` ở ô trạng thái board.
+8. **BLE mode** (firmware Câu 3 gửi thêm trường `BLE=PLAIN|SECURE` trong CONFIG): khung Board configuration có dòng `BLE:`
+   (`PLAIN`, `SECURE`, hoặc `-` với firmware cũ gửi CONFIG 5 trường). Chọn **PLAIN**/**SECURE** trong ComboBox **BLE mode**
+   rồi nhấn **Apply**: gửi `SET BLE PLAIN` / `SET BLE SECURE`, board trả `OK,BLE`, ứng dụng tự `GET CONFIG`.
+9. **Test forged** / **Test replay** chỉ bật khi đang kết nối (cổng COM hoặc mô phỏng) **và** CONFIG gần nhất có `BLE=SECURE`.
+   Board trả `OK,TEST FORGED` / `OK,TEST REPLAY` (phát gói giả mạo hoặc gói cũ trong vài chu kỳ đo, bên nhận phải loại),
+   hoặc `ERROR,TEST NEEDS BLE SECURE` / `ERROR,TEST NO OLD PACKET YET` (cần ít nhất 5 gói mã hóa trước khi phát lại).
+   Kết quả hiện ở thanh trạng thái và log như các lệnh khác; không gửi `GET CONFIG` sau `OK,TEST ...` vì cấu hình không đổi.
 
 ### Gửi lệnh và chờ trả lời
 
@@ -173,6 +184,31 @@ Checkbox **Auto reconnect** (mặc định bật). Khi cổng mất mà không p
 - Dừng thử khi người dùng bấm **Disconnect**, chọn cổng khác trong ComboBox, hoặc bỏ tick Auto reconnect.
 - Bấm Disconnect khi đang kết nối bình thường không kích hoạt tự kết nối lại.
 
+### Mesh network
+
+Khi PC nối với board chạy `firmware/mesh_server`, mỗi 10 s board gửi:
+
+```
+$MESH,RECEIVED=120,LOST=3,LOSS=2.4,DUPLICATE=1,RELAYED=0,RESTART=0,PING=11/12,RTT=48,AVERAGE_RTT=52*XX
+```
+
+Khung **Mesh network** (cột phải, dưới khung Cloud) gồm 4 dòng:
+
+- `Received`, `Lost`, `Loss (%)`, `Duplicates`
+- `Relayed`, `Sensor restarts`, `Ping (received/sent)`
+- `RTT last (ms)`, `RTT average (ms)`, `One-way delay estimate (ms)` = RTT average / 2 (ước lượng, coi hai chiều trễ như nhau)
+- `Last update: HH:MM:SS`
+
+Trước khi có dòng MESH nào khung hiện `No mesh data`. Quá 30 s không có dòng MESH mới thì chữ chuyển xám, dòng cuối thêm
+`Mesh data stale (no MESH line for over 30 s)` và log ghi một lần. Mỗi dòng MESH hợp lệ được lưu một bản ghi vào bảng
+`mesh_statistics` (không đồng bộ lên Supabase). Dòng MESH sai cú pháp vào `rejected_measurements` với lý do
+`Malformed MESH line: ...`. **Export mesh CSV** xuất bảng `mesh_statistics` theo **Range** đang chọn, cột
+`id,timestamp,received,lost,loss_percent,duplicate,relayed,restart,ping_received,ping_sent,rtt_milliseconds,average_rtt_milliseconds`.
+
+mesh_server còn gửi `DATA` với tên `MESH_DHT22` / `MESH_AHT20` (xử lý như DATA thường), `STATUS,MESH SERVER STARTED`
+(ô trạng thái board hiện `Mesh server started`) và `STATUS,SENSOR NODE RESTARTED` (hiện `Sensor node restarted`, được đếm
+trong `Sensor restarts` chứ không tính là mất gói). Cả hai dòng STATUS đều được ghi vào log và bảng `events`.
+
 ### Chế độ mô phỏng
 
 Tick **Simulation mode** (khi chưa kết nối cổng COM). Bộ mô phỏng gửi đúng các dòng firmware gửi, qua
@@ -180,7 +216,7 @@ Tick **Simulation mode** (khi chưa kết nối cổng COM). Bộ mô phỏng g�
 
 - Mọi bản tin có khung `$...*XX` như firmware, trừ dòng `Simulation started` (không khung, giống `Sensor node started`,
   chỉ hiện trong log thô).
-- Khởi động: `Simulation started`, `$STATUS,AHT20 CONNECTED*18`, `$CONFIG,PERIOD=2000,ADV=1000,FILTER=3,SENSOR=ALL,DISPLAY=ALL*31`.
+- Khởi động: `Simulation started`, `$STATUS,AHT20 CONNECTED*18`, `$CONFIG,PERIOD=2000,ADV=1000,FILTER=3,SENSOR=ALL,DISPLAY=ALL,BLE=PLAIN*31`.
 - Mỗi chu kỳ (mặc định 2 s) sequence tăng 1 (chu kỳ đầu là 1): `$DATA,<n>,DHT22,...`, sau 80 ms `$DATA,<n>,AHT20,...`.
   AHT20 lệch DHT22 0,1–0,8 °C và 1–4 %.
 - Thỉnh thoảng: `ERROR,AHT20 NOT FOUND` (AHT20 "bị rút"; mỗi 10 s thử lại, báo `NOT FOUND` hoặc `STATUS,AHT20 CONNECTED`),
@@ -201,6 +237,26 @@ Tick **Simulation mode** (khi chưa kết nối cổng COM). Bộ mô phỏng g�
   `STATUS,CONFIG LOADED` và dùng lại cấu hình cũ (lần đầu là `STATUS,CONFIG DEFAULT`). `RESET CONFIG` trả `OK,RESET`
   rồi `CONFIG,...` mặc định giống firmware.
 - Dữ liệu mô phỏng cũng được đồng bộ lên cloud (tên cảm biến có `SIMULATION`), nên thử được toàn bộ mục 6 khi chưa có board.
+- **BLE**: CONFIG giả có `,BLE=PLAIN` mặc định; `SET BLE PLAIN|SECURE` trả `OK,BLE` và được "lưu flash" như các lệnh SET khác
+  (`RESET CONFIG` đưa về `PLAIN`). `TEST FORGED` / `TEST REPLAY` trả `OK,...` khi đang SECURE, ngược lại
+  `ERROR,TEST NEEDS BLE SECURE`; `TEST REPLAY` trong 5 chu kỳ đầu sau khi bật SECURE trả `ERROR,TEST NO OLD PACKET YET`.
+- **Simulate mesh server** (checkbox cạnh Simulation mode, tick trước hoặc trong lúc mô phỏng): bộ mô phỏng gửi thêm
+  `STATUS,MESH SERVER STARTED`, mỗi 10 s một dòng `$MESH,...` hợp lệ với số liệu tăng dần hợp lý (thỉnh thoảng mất 1 gói,
+  1 gói trùng bị mesh_server bỏ, RTT ngẫu nhiên 30–90 ms, thỉnh thoảng 1 ping không được trả lời), và gửi DATA với tên
+  `MESH_DHT22` / `MESH_AHT20` (lưu DB là `SIMULATION MESH_DHT22` / `SIMULATION MESH_AHT20`). Như mesh_server thật, các dòng
+  lỗi cảm biến (`ERROR,AHT20 NOT FOUND`...) không được chuyển tiếp. Bỏ tick trong lúc mô phỏng thì dòng MESH ngừng, sau 30 s
+  khung Mesh network chuyển xám (cách thử trạng thái `Mesh data stale`).
+
+**Cách thử Câu 3 bằng mô phỏng**:
+
+1. Tick **Simulate mesh server** rồi tick **Simulation mode**. Sau khoảng 10 s khung Mesh network có số liệu, log có
+   `RX $MESH,...`; `sqlite3 build/measurements.db "SELECT * FROM mesh_statistics ORDER BY id DESC LIMIT 5;"` có bản ghi mới.
+2. Board configuration hiện `BLE: PLAIN`, nút Test forged / Test replay bị mờ. Chọn **SECURE** trong BLE mode, nhấn **Apply**:
+   log `TX $SET BLE SECURE*1E`, `RX $OK,BLE*63`, CONFIG mới có `BLE=SECURE`, hai nút Test được bật.
+3. Nhấn **Test replay** ngay: `Board error: TEST NO OLD PACKET YET`. Đợi hơn 10 s rồi nhấn lại: `Board accepted TEST REPLAY...`.
+   Nhấn **Test forged**: `Board accepted TEST FORGED...`.
+4. Bỏ tick **Simulate mesh server**, đợi hơn 30 s: khung Mesh network xám và báo `Mesh data stale`.
+5. Nhấn **Export mesh CSV** để xuất bảng `mesh_statistics` theo Range.
 
 ### Lịch sử, thống kê, so sánh, đồ thị
 
@@ -250,11 +306,13 @@ Chữ số hex thường (`*4b`) được chấp nhận như firmware (`isxdigit
 | Chiều | Nội dung (trong khung) | Ý nghĩa |
 |---|---|---|
 | Board → PC | `DATA,<sequence>,<sensor>,<temperature>,<humidity>` | Giá trị đã lọc, 1 chữ số thập phân, ví dụ `$DATA,15,DHT22,25.3,60.5*4B`. `sequence` là số thứ tự chu kỳ đo (uint32): DHT22 và AHT20 cùng chu kỳ có cùng sequence, tăng 1 mỗi chu kỳ, về 1 sau khi board reset |
-| Board → PC | `CONFIG,PERIOD=<ms>,ADV=<ms>,FILTER=<n>,SENSOR=<ALL\|DHT22\|AHT20>,DISPLAY=<ALL\|TEMPERATURE\|HUMIDITY>` | Gửi lúc khởi động và khi nhận `GET CONFIG`; 5 trường theo thứ tự bất kỳ |
-| Board → PC | `OK,<PERIOD\|ADV\|FILTER\|SENSOR\|DISPLAY>` | Lệnh SET thành công |
+| Board → PC | `CONFIG,PERIOD=<ms>,ADV=<ms>,FILTER=<n>,SENSOR=<ALL\|DHT22\|AHT20>,DISPLAY=<ALL\|TEMPERATURE\|HUMIDITY>[,BLE=<PLAIN\|SECURE>]` | Gửi lúc khởi động và khi nhận `GET CONFIG`; 5 trường (firmware cũ) hoặc 6 trường có `BLE` (firmware Câu 3), thứ tự bất kỳ, mỗi trường đúng 1 lần; giá trị BLE lạ thì cả dòng bị bỏ qua |
+| Board → PC | `MESH,RECEIVED=<n>,LOST=<n>,LOSS=<a>.<b>,DUPLICATE=<n>,RELAYED=<n>,RESTART=<n>,PING=<received>/<sent>,RTT=<ms>,AVERAGE_RTT=<ms>` | mesh_server gửi mỗi 10 s. Đúng 9 trường, thứ tự bất kỳ, mỗi khóa đúng 1 lần; `LOSS` là số nguyên + dấu chấm + đúng 1 chữ số; `PING` có received ≤ sent. Sai thì là `PROTOCOL_LINE_INVALID_DATA` kèm lý do (`Duplicate key RTT`, `Invalid LOSS value`, `Wrong field count 8, expected 9`...) |
+| Board → PC | `OK,<PERIOD\|ADV\|FILTER\|SENSOR\|DISPLAY\|BLE>` | Lệnh SET thành công |
+| Board → PC | `OK,TEST FORGED` / `OK,TEST REPLAY` | Board bắt đầu phát gói tấn công demo |
 | Board → PC | `OK,RESET` | Đã khôi phục cấu hình mặc định và lưu flash, ngay sau đó board gửi `CONFIG,...` |
-| Board → PC | `STATUS,<message>` | Ví dụ `STATUS,AHT20 CONNECTED`; lúc khởi động `STATUS,CONFIG LOADED` hoặc `STATUS,CONFIG DEFAULT` |
-| Board → PC | `ERROR,<message>` | Lỗi cảm biến `AHT20 NOT FOUND`, `AHT20 CRC ERROR`, `AHT20 BUSY`, `DHT22 READ FAILED`; lỗi lệnh `PERIOD OUT OF RANGE`, `ADV FAILED`, `FILTER OUT OF RANGE`, `UNKNOWN COMMAND`, `CHECKSUM` (board nhận lệnh sai checksum) |
+| Board → PC | `STATUS,<message>` | Ví dụ `STATUS,AHT20 CONNECTED`; lúc khởi động `STATUS,CONFIG LOADED` hoặc `STATUS,CONFIG DEFAULT`; mesh_server gửi `STATUS,MESH SERVER STARTED` và `STATUS,SENSOR NODE RESTARTED` |
+| Board → PC | `ERROR,<message>` | Lỗi cảm biến `AHT20 NOT FOUND`, `AHT20 CRC ERROR`, `AHT20 BUSY`, `DHT22 READ FAILED`; lỗi lệnh `PERIOD OUT OF RANGE`, `ADV FAILED`, `FILTER OUT OF RANGE`, `UNKNOWN COMMAND`, `CHECKSUM` (board nhận lệnh sai checksum), `TEST NEEDS BLE SECURE`, `TEST NO OLD PACKET YET` |
 | Board → PC | dòng không khung | Ví dụ `Sensor node started`: chỉ hiện trong log thô |
 | PC → Board | `SET PERIOD <ms>` | Chu kỳ đọc cảm biến, 2000–60000 |
 | PC → Board | `SET ADV <ms>` | Chu kỳ quảng bá BLE, 20–10240 |
@@ -263,6 +321,9 @@ Chữ số hex thường (`*4b`) được chấp nhận như firmware (`isxdigit
 | PC → Board | `SET DISPLAY <ALL\|TEMPERATURE\|HUMIDITY>` | Nội dung màn hình LCD |
 | PC → Board | `GET CONFIG` | Hỏi cấu hình hiện tại |
 | PC → Board | `RESET CONFIG` | Khôi phục cấu hình mặc định (khung `$RESET CONFIG*7F`) |
+| PC → Board | `SET BLE <PLAIN\|SECURE>` | Kiểu gói quảng bá BLE của sensor_node, trả `OK,BLE` |
+| PC → Board | `TEST FORGED` | Phát gói giả mạo (sai tag) để thử bên nhận, chỉ khi BLE=SECURE |
+| PC → Board | `TEST REPLAY` | Phát lại một gói mã hóa cũ, chỉ khi BLE=SECURE và đã có ít nhất 5 gói mã hóa |
 
 Lệnh dài nhất `$SET DISPLAY TEMPERATURE*54` có 27 ký tự, nhỏ hơn bộ đệm dòng 48 byte của firmware.
 
@@ -304,7 +365,7 @@ Thread đọc không chạm vào control giao diện. Khi Disconnect hoặc đó
 
 ## 5. Cơ sở dữ liệu
 
-File `measurements.db` nằm cùng thư mục với file `.exe`. Phiên bản schema lưu trong `PRAGMA user_version` (hiện là 2). DB mở ở chế độ `journal_mode=WAL` để thread đồng bộ
+File `measurements.db` nằm cùng thư mục với file `.exe`. Phiên bản schema lưu trong `PRAGMA user_version` (hiện là 3). DB mở ở chế độ `journal_mode=WAL` để thread đồng bộ
 (kết nối SQLite riêng, busy timeout 5 s) đọc/ghi cột `synced` trong lúc thread giao diện vẫn insert.
 
 ```sql
@@ -332,6 +393,21 @@ CREATE TABLE IF NOT EXISTS events (
   direction TEXT NOT NULL,          -- 'RX' hoặc 'TX'
   message TEXT NOT NULL             -- CONFIG, OK, ERROR, STATUS và các lệnh đã gửi
 );
+CREATE TABLE IF NOT EXISTS mesh_statistics (     -- schema 3: mỗi dòng MESH hợp lệ một bản ghi, KHÔNG đồng bộ lên cloud
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  timestamp TEXT NOT NULL,                        -- cùng định dạng measurements
+  received_count INTEGER NOT NULL,
+  lost_count INTEGER NOT NULL,
+  loss_tenths INTEGER NOT NULL,                   -- LOSS x 10, ví dụ 24 là 2.4 %
+  duplicate_count INTEGER NOT NULL,
+  relayed_count INTEGER NOT NULL,
+  restart_count INTEGER NOT NULL,
+  ping_received_count INTEGER NOT NULL,
+  ping_sent_count INTEGER NOT NULL,
+  round_trip_milliseconds INTEGER NOT NULL,
+  average_round_trip_milliseconds INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS index_mesh_statistics_timestamp ON mesh_statistics(timestamp);
 ```
 
 - **Kiểm tra giá trị**: nhiệt độ ngoài [−40, 85] °C hoặc độ ẩm ngoài [0, 100] % không vào `measurements` mà vào
@@ -341,8 +417,10 @@ CREATE TABLE IF NOT EXISTS events (
   và hiện ở `Duplicates ignored`. Timestamp có độ phân giải 1 s, PERIOD tối thiểu 2 s nên dữ liệu thật không bị mất.
 - **Nâng cấp DB cũ an toàn** (trong một transaction, lỗi thì ROLLBACK): thiếu cột `sequence` hoặc `synced` thì
   `ALTER TABLE ADD COLUMN` (bản ghi cũ có `synced = 0` nên sẽ được đẩy lên cloud); khi `user_version` < 1 thì xóa bản ghi
-  trùng (giữ `id` nhỏ nhất) **trước** khi tạo chỉ mục UNIQUE; tạo chỉ mục `synced`; cuối cùng `PRAGMA user_version=2`.
-  Log ghi lại ví dụ `Database upgraded from schema 1 to 2: column(s) added: synced, 0 duplicate row(s) removed`.
+  trùng (giữ `id` nhỏ nhất) **trước** khi tạo chỉ mục UNIQUE; tạo chỉ mục `synced`; tạo bảng `mesh_statistics` nếu chưa có;
+  cuối cùng `PRAGMA user_version=3`. DB schema 2 (đã có `measurements` nhưng chưa có `mesh_statistics`) được ghi log
+  `Database upgraded from schema 2 to 3: column(s) added: none, table(s) added: mesh_statistics, 0 duplicate row(s) removed`;
+  DB mới tạo thì không có dòng này.
 - **So sánh cảm biến**: mỗi bản ghi DHT22 được JOIN với bản ghi AHT20 gần nhất lệch tối đa 1 s (cùng một lần đo;
   bằng nhau thì lấy bản ghi sau vì AHT20 gửi sau DHT22 80 ms), rồi tính `AVG(first.temperature - second.temperature)`.
 
@@ -357,6 +435,7 @@ sqlite3 build/measurements.db "SELECT * FROM measurements ORDER BY id DESC LIMIT
 sqlite3 build/measurements.db "SELECT * FROM rejected_measurements ORDER BY id DESC LIMIT 10;"
 sqlite3 build/measurements.db "SELECT sensor, COUNT(*), AVG(temperature), AVG(humidity) FROM measurements GROUP BY sensor;"
 sqlite3 build/measurements.db "SELECT synced, COUNT(*) FROM measurements GROUP BY synced;"
+sqlite3 build/measurements.db "SELECT * FROM mesh_statistics ORDER BY id DESC LIMIT 10;"
 ```
 
 ## 6. Đồng bộ cloud (Supabase)

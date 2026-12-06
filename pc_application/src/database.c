@@ -15,6 +15,7 @@
 #define STRINGIFY(value) STRINGIFY_VALUE(value) //Mo macro truoc roi moi doi thanh chuoi, dung cho PRAGMA user_version
 #define SCHEMA_VERSION_UNIQUE 1 //Phien ban schema bat dau co chi muc UNIQUE, DB cu hon phai xoa ban ghi trung truoc
 #define COLUMN_LIST_LENGTH 64 //Du cho "sequence, synced"
+#define MESH_STATISTICS_COLUMN_COUNT 10 //So cot so cua bang mesh_statistics, khong tinh id va timestamp
 
 static const char *const PAIR_FROM_SQL = //Ghep moi ban ghi cam bien 1 (?2) voi ban ghi cam bien 2 (?3) gan nhat, lech toi da 1 s, la cung 1 lan do
   " FROM measurements AS first" //Ban ghi cam bien 1
@@ -31,6 +32,7 @@ static sqlite3 *database = NULL; //Ket noi DB dang mo
 static sqlite3_stmt *insert_measurement_statement = NULL; //Cau lenh INSERT measurements chuan bi san
 static sqlite3_stmt *insert_rejected_statement = NULL; //Cau lenh INSERT rejected_measurements chuan bi san
 static sqlite3_stmt *insert_event_statement = NULL; //Cau lenh INSERT events chuan bi san
+static sqlite3_stmt *insert_mesh_statement = NULL; //Cau lenh INSERT mesh_statistics chuan bi san
 static long long duplicate_count = 0; //So ban ghi trung da bo qua tu luc mo chuong trinh
 static _Thread_local char last_error[ERROR_TEXT_LENGTH] = ""; //Loi gan nhat, moi thread 1 ban de thread dong bo khong ghi de loi cua thread giao dien
 static char upgrade_message[UPGRADE_MESSAGE_LENGTH] = ""; //Mo ta nang cap schema lan mo gan nhat
@@ -53,13 +55,27 @@ static const char *const CREATE_TABLES_SQL = //Tao bang chua co, DB moi co san c
   "id INTEGER PRIMARY KEY AUTOINCREMENT, " //Khoa chinh tu tang
   "timestamp TEXT NOT NULL, " //Thoi diem nhan
   "raw_line TEXT NOT NULL, " //Dong goc board gui
-  "reason TEXT NOT NULL);"; //Ly do loai
+  "reason TEXT NOT NULL);" //Ly do loai
+  "CREATE TABLE IF NOT EXISTS mesh_statistics (" //Bang thong ke mang mesh, moi dong MESH 1 ban ghi, khong dong bo len cloud
+  "id INTEGER PRIMARY KEY AUTOINCREMENT, " //Khoa chinh tu tang
+  "timestamp TEXT NOT NULL, " //'YYYY-MM-DD HH:MM:SS' gio dia phuong, cung dinh dang measurements
+  "received_count INTEGER NOT NULL, " //So goi nhan
+  "lost_count INTEGER NOT NULL, " //So goi mat
+  "loss_tenths INTEGER NOT NULL, " //Ty le mat goi, phan nghin
+  "duplicate_count INTEGER NOT NULL, " //So goi trung
+  "relayed_count INTEGER NOT NULL, " //So goi chuyen tiep
+  "restart_count INTEGER NOT NULL, " //So lan sensor_node khoi dong lai
+  "ping_received_count INTEGER NOT NULL, " //So ping duoc tra loi
+  "ping_sent_count INTEGER NOT NULL, " //So ping da gui
+  "round_trip_milliseconds INTEGER NOT NULL, " //RTT gan nhat
+  "average_round_trip_milliseconds INTEGER NOT NULL);"; //RTT trung binh
 
 static const char *const CREATE_INDEXES_SQL = //Tao chi muc, chay sau khi da xoa ban ghi trung
   "CREATE INDEX IF NOT EXISTS index_measurements_timestamp ON measurements(timestamp);" //Loc theo thoi gian nhanh
   "CREATE UNIQUE INDEX IF NOT EXISTS index_measurements_unique ON measurements(sensor, timestamp);" //Chong ghi trung, INSERT OR IGNORE dua vao chi muc nay
   "CREATE INDEX IF NOT EXISTS index_rejected_timestamp ON rejected_measurements(timestamp);" //Lay dong bi loai moi nhat nhanh
-  "CREATE INDEX IF NOT EXISTS index_measurements_synced ON measurements(synced);"; //Thread dong bo tim ban ghi synced = 0 nhanh
+  "CREATE INDEX IF NOT EXISTS index_measurements_synced ON measurements(synced);" //Thread dong bo tim ban ghi synced = 0 nhanh
+  "CREATE INDEX IF NOT EXISTS index_mesh_statistics_timestamp ON mesh_statistics(timestamp);"; //Xuat CSV mesh theo khoang thoi gian nhanh
 
 static const char *const REMOVE_DUPLICATES_SQL = //Xoa ban ghi trung cua DB cu, giu ban ghi id nho nhat
   "DELETE FROM measurements WHERE id NOT IN (SELECT MIN(id) FROM measurements GROUP BY sensor, timestamp);"; //Moi cap (sensor, timestamp) con 1 dong
@@ -188,9 +204,24 @@ static void append_column_name(char *list, size_t size, const char *column){ //T
   snprintf(list + length, size - length, "%s%s", (length>0) ? ", " : "", column); //Them dau phay neu da co ten truoc
 } //Het ham append_column_name
 
+static bool table_exists(const char *table, bool *exists){ //Kiem tra bang da co trong file DB
+  char sql[256]; //Cau lenh dem bang
+  int count = 0; //So bang trung ten
+
+  *exists = false; //Mac dinh chua co
+  snprintf(sql, sizeof(sql), "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='%s';", table); //Ten bang la hang so trong code, khong phai du lieu nguoi dung
+  if (read_integer(sql, &count, "Cannot read table list")==false){ //Doc danh sach bang
+    return false; //That bai
+  } //Het kiem tra doc bang
+  *exists = count>0; //Co bang
+  return true; //Thanh cong
+} //Het ham table_exists
+
 static bool upgrade_schema(void){ //Tao bang moi va nang cap DB cu len DATABASE_SCHEMA_VERSION trong 1 transaction
   int version = 0; //PRAGMA user_version hien tai
   int removed_count = 0; //So ban ghi trung da xoa
+  bool measurements_existed = false; //File da co bang measurements, tuc la DB cu chu khong phai DB moi tao
+  bool mesh_existed = false; //File da co bang mesh_statistics
   bool added_sequence = false; //Da them cot sequence
   bool added_synced = false; //Da them cot synced
   char added_columns[COLUMN_LIST_LENGTH] = ""; //Ten cac cot vua them, cho thong bao
@@ -202,6 +233,10 @@ static bool upgrade_schema(void){ //Tao bang moi va nang cap DB cu len DATABASE_
   if (execute_sql("BEGIN IMMEDIATE;", "Cannot start upgrade")==false){ //Khoa ghi ngay, loi giua chung thi ROLLBACK, DB cu khong hong
     return false; //That bai
   } //Het kiem tra BEGIN
+  if ((table_exists("measurements", &measurements_existed)==false) || (table_exists("mesh_statistics", &mesh_existed)==false)){ //Ghi nhan bang nao da co truoc khi tao
+    execute_sql("ROLLBACK;", "Rollback failed"); //Huy transaction
+    return false; //That bai
+  } //Het kiem tra danh sach bang
   if ((execute_sql(CREATE_TABLES_SQL, "Cannot create tables")==false) || (add_column_if_missing("sequence", "ALTER TABLE measurements ADD COLUMN sequence INTEGER;", &added_sequence)==false) || (add_column_if_missing("synced", "ALTER TABLE measurements ADD COLUMN synced INTEGER NOT NULL DEFAULT 0;", &added_synced)==false)){ //Tao bang chua co, them cot cua schema 1 va 2, ban ghi cu co synced = 0 nen se duoc dong bo
     execute_sql("ROLLBACK;", "Rollback failed"); //Huy thay doi
     return false; //That bai
@@ -227,8 +262,8 @@ static bool upgrade_schema(void){ //Tao bang moi va nang cap DB cu len DATABASE_
   if (added_synced){ //Vua them cot synced
     append_column_name(added_columns, sizeof(added_columns), "synced"); //Ghi ten
   } //Het kiem tra synced
-  if ((version<DATABASE_SCHEMA_VERSION) && ((added_columns[0]!='\0') || (removed_count>0))){ //Co nang cap DB cu
-    snprintf(upgrade_message, sizeof(upgrade_message), "Database upgraded from schema %d to %d: column(s) added: %s, %d duplicate row(s) removed", version, DATABASE_SCHEMA_VERSION, (added_columns[0]!='\0') ? added_columns : "none", removed_count); //Mo ta de ghi log
+  if ((version<DATABASE_SCHEMA_VERSION) && ((added_columns[0]!='\0') || (removed_count>0) || ((measurements_existed) && (mesh_existed==false)))){ //Co nang cap DB cu, DB moi tao thi khong bao
+    snprintf(upgrade_message, sizeof(upgrade_message), "Database upgraded from schema %d to %d: column(s) added: %s, table(s) added: %s, %d duplicate row(s) removed", version, DATABASE_SCHEMA_VERSION, (added_columns[0]!='\0') ? added_columns : "none", ((measurements_existed) && (mesh_existed==false)) ? "mesh_statistics" : "none", removed_count); //Mo ta de ghi log, vi du "Database upgraded from schema 2 to 3: ..."
   } //Het kiem tra co nang cap
   return true; //Thanh cong
 } //Het ham upgrade_schema
@@ -273,6 +308,11 @@ bool database_open(const char *path){ //Mo DB, nang cap schema va chuan bi cau l
     database_close(); //Dong DB
     return false; //That bai
   } //Het kiem tra chuan bi insert events
+  if (sqlite3_prepare_v2(database, "INSERT INTO mesh_statistics (timestamp, received_count, lost_count, loss_tenths, duplicate_count, relayed_count, restart_count, ping_received_count, ping_sent_count, round_trip_milliseconds, average_round_trip_milliseconds) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11);", -1, &insert_mesh_statement, NULL)!=SQLITE_OK){ //Chuan bi insert mesh_statistics
+    set_error("Cannot prepare insert mesh statistics"); //Ghi loi
+    database_close(); //Dong DB
+    return false; //That bai
+  } //Het kiem tra chuan bi insert mesh_statistics
   return true; //Mo thanh cong
 } //Het ham database_open
 
@@ -283,6 +323,8 @@ void database_close(void){ //Dong DB
   insert_rejected_statement = NULL; //Danh dau da giai phong
   sqlite3_finalize(insert_event_statement); //Giai phong cau lenh
   insert_event_statement = NULL; //Danh dau da giai phong
+  sqlite3_finalize(insert_mesh_statement); //Giai phong cau lenh
+  insert_mesh_statement = NULL; //Danh dau da giai phong
   if (database!=NULL){ //Dang co ket noi
     if (sqlite3_close(database)!=SQLITE_OK){ //Con cau lenh chua finalize
       set_error("Cannot close database"); //Ghi loi de debug
@@ -366,6 +408,37 @@ bool database_insert_event(const char *timestamp, const char *direction, const c
   sqlite3_clear_bindings(insert_event_statement); //Xoa tham so cu
   return success; //Tra ket qua
 } //Het ham database_insert_event
+
+bool database_insert_mesh_statistics(const char *timestamp, const protocol_mesh_statistics_t *statistics){ //Them 1 dong thong ke mesh
+  uint32_t values[MESH_STATISTICS_COLUMN_COUNT]; //Gia tri cac cot so, cung thu tu cau lenh INSERT
+  bool success; //Ket qua
+  int index; //Chi so cot
+
+  if ((check_open()==false) || (insert_mesh_statement==NULL)){ //DB chua san sang
+    return false; //That bai
+  } //Het kiem tra DB
+  values[0] = statistics->received_count; //?2
+  values[1] = statistics->lost_count; //?3
+  values[2] = statistics->loss_tenths; //?4
+  values[3] = statistics->duplicate_count; //?5
+  values[4] = statistics->relayed_count; //?6
+  values[5] = statistics->restart_count; //?7
+  values[6] = statistics->ping_received_count; //?8
+  values[7] = statistics->ping_sent_count; //?9
+  values[8] = statistics->round_trip_milliseconds; //?10
+  values[9] = statistics->average_round_trip_milliseconds; //?11
+  success = sqlite3_bind_text(insert_mesh_statement, 1, timestamp, -1, SQLITE_TRANSIENT)==SQLITE_OK; //?1 thoi diem nhan
+  for (index = 0; (success) && (index<MESH_STATISTICS_COLUMN_COUNT); index++){ //Gan 10 cot so
+    success = sqlite3_bind_int64(insert_mesh_statement, index + 2, (sqlite3_int64)values[index])==SQLITE_OK; //Dung int64 de giu ca gia tri uint32_t lon
+  } //Het vong lap gan tham so
+  success = (success) && (sqlite3_step(insert_mesh_statement)==SQLITE_DONE); //Chay cau lenh
+  if (success==false){ //Co buoc loi
+    set_error("Insert mesh statistics failed"); //Ghi loi
+  } //Het kiem tra loi
+  sqlite3_reset(insert_mesh_statement); //San sang cho lan sau
+  sqlite3_clear_bindings(insert_mesh_statement); //Xoa tham so cu
+  return success; //Tra ket qua
+} //Het ham database_insert_mesh_statistics
 
 bool database_count_measurements(long long *count){ //Dem tong so ban ghi
   sqlite3_stmt *statement = NULL; //Cau lenh dem
@@ -670,6 +743,64 @@ bool database_export_csv(const char *file_path, const char *range_modifier, cons
   sqlite3_finalize(statement); //Giai phong cau lenh
   return success; //Tra ket qua
 } //Het ham database_export_csv
+
+bool database_export_mesh_csv(const char *file_path, const char *range_modifier, long long *exported_count){ //Xuat bang mesh_statistics ra CSV
+  sqlite3_stmt *statement = NULL; //Cau lenh truy van
+  FILE *file; //File CSV
+  int step_result; //Ket qua sqlite3_step
+  bool success = true; //Ket qua
+  long long loss_tenths; //Ty le mat goi, phan nghin
+  int column; //Chi so cot
+
+  *exported_count = 0; //Chua xuat dong nao
+  if (check_open()==false){ //DB chua mo
+    return false; //That bai
+  } //Het kiem tra DB
+  if (sqlite3_prepare_v2(database, "SELECT id, timestamp, received_count, lost_count, loss_tenths, duplicate_count, relayed_count, restart_count, ping_received_count, ping_sent_count, round_trip_milliseconds, average_round_trip_milliseconds FROM mesh_statistics" RANGE_CLAUSE " ORDER BY timestamp ASC, id ASC;", -1, &statement, NULL)!=SQLITE_OK){ //Cu nhat truoc, khong gioi han so dong
+    set_error("Export mesh query failed"); //Ghi loi
+    return false; //That bai
+  } //Het kiem tra chuan bi
+  if (bind_optional_text(statement, 1, range_modifier)==false){ //Gan khoang thoi gian
+    set_error("Export mesh query failed"); //Ghi loi
+    sqlite3_finalize(statement); //Giai phong
+    return false; //That bai
+  } //Het kiem tra gan tham so
+  file = fopen(file_path, "w"); //Tao file, che do van ban de xuong dong kieu Windows
+  if (file==NULL){ //Khong tao duoc file
+    snprintf(last_error, sizeof(last_error), "Cannot create file: %s", strerror(errno)); //Ghi loi
+    sqlite3_finalize(statement); //Giai phong
+    return false; //That bai
+  } //Het kiem tra fopen
+  fputs("id,timestamp,received,lost,loss_percent,duplicate,relayed,restart,ping_received,ping_sent,rtt_milliseconds,average_rtt_milliseconds\n", file); //Dong tieu de
+  step_result = sqlite3_step(statement); //Doc dong dau
+  while (step_result==SQLITE_ROW){ //Con dong
+    fprintf(file, "%lld,", (long long)sqlite3_column_int64(statement, 0)); //Cot id
+    write_csv_text(file, (const char *)sqlite3_column_text(statement, 1)); //Cot thoi gian, NOT NULL nen khong rong
+    fprintf(file, ",%lld,%lld", (long long)sqlite3_column_int64(statement, 2), (long long)sqlite3_column_int64(statement, 3)); //So goi nhan, so goi mat
+    loss_tenths = (long long)sqlite3_column_int64(statement, 4); //Phan nghin
+    fprintf(file, ",%lld.%lld", loss_tenths/10, loss_tenths%10); //Doi ve phan tram 1 chu so thap phan, vi du 24 thanh 2.4
+    for (column = 5; column<=11; column++){ //7 cot so con lai
+      fprintf(file, ",%lld", (long long)sqlite3_column_int64(statement, column)); //Ghi so
+    } //Het vong lap cot
+    fputc('\n', file); //Het dong
+    (*exported_count)++; //Dem dong
+    step_result = sqlite3_step(statement); //Doc dong tiep
+  } //Het vong lap ghi dong
+  if (step_result!=SQLITE_DONE){ //Dung vi loi
+    set_error("Export mesh query failed"); //Ghi loi
+    success = false; //That bai
+  } //Het kiem tra loi truy van
+  if (ferror(file)!=0){ //Ghi file loi, vi du het dia
+    snprintf(last_error, sizeof(last_error), "Cannot write file"); //Ghi loi
+    success = false; //That bai
+  } //Het kiem tra loi ghi
+  if (fclose(file)!=0){ //Dong file loi, du lieu cuoi co the chua ghi
+    snprintf(last_error, sizeof(last_error), "Cannot close file: %s", strerror(errno)); //Ghi loi
+    success = false; //That bai
+  } //Het kiem tra fclose
+  sqlite3_finalize(statement); //Giai phong cau lenh
+  return success; //Tra ket qua
+} //Het ham database_export_mesh_csv
 
 database_connection_t *database_open_connection(const char *path){ //Mo them 1 ket noi cho thread khac
   sqlite3 *connection = NULL; //Ket noi moi
