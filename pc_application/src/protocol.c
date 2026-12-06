@@ -7,6 +7,7 @@
 #define FIELD_MAXIMUM_COUNT 8 //So truong toi da trong 1 dong, du cho DATA va CONFIG
 #define DATA_FIELD_COUNT 5 //DATA,<sequence>,<cam bien>,<nhiet do>,<do am>
 #define CONFIGURATION_FIELD_COUNT 6 //CONFIG,PERIOD=..,ADV=..,FILTER=..,SENSOR=..,DISPLAY=..
+#define CONFIGURATION_FIELD_COUNT_WITH_BLE 7 //Firmware Cau 3 gui them BLE=PLAIN|SECURE
 #define NUMBER_MAXIMUM_DIGITS 12 //So chu so toi da cua 1 gia tri do, chong chuoi rac rat dai
 #define FIRMWARE_LINE_BUFFER_SIZE 48 //Bo dem dong lenh cua firmware, tinh ca khung va '\0'
 
@@ -267,10 +268,11 @@ static bool parse_configuration_line(char *fields[], size_t field_count, protoco
   bool filter_found = false; //Da gap FILTER
   bool sensor_found = false; //Da gap SENSOR
   bool display_found = false; //Da gap DISPLAY
+  bool ble_found = false; //Da gap BLE (chi co o firmware moi)
   size_t index; //Chi so truong
   uint32_t value; //Gia tri vua doc
 
-  if (field_count!=CONFIGURATION_FIELD_COUNT){ //Phai dung 6 truong
+    if ((field_count!=CONFIGURATION_FIELD_COUNT) && (field_count!=CONFIGURATION_FIELD_COUNT_WITH_BLE)){ //6 truong (firmware cu) hoac 7 truong (co BLE)
     return false; //Sai cu phap
   } //Het kiem tra so truong
   for (index = 1; index<field_count; index++){ //Duyet 5 truong sau CONFIG, chap nhan moi thu tu
@@ -289,6 +291,8 @@ static bool parse_configuration_line(char *fields[], size_t field_count, protoco
     } else if ((display_found==false) && (parse_key_name(fields[index], "DISPLAY=", DISPLAY_MODE_NAMES, PROTOCOL_DISPLAY_MODE_COUNT, &value))){ //Truong DISPLAY
       result->configuration.display_mode = (protocol_display_mode_t)value; //Luu che do man hinh
       display_found = true; //Danh dau da co
+    } else if ((ble_found==false) && ((strcmp(fields[index], "BLE=PLAIN")==0) || (strcmp(fields[index], "BLE=SECURE")==0))){ //Truong BLE cua firmware moi
+      ble_found = true; //Chap nhan nhung chua hien tren giao dien
     } else { //Truong la, ten che do la hoac bi lap
       return false; //Sai cu phap
     } //Het phan loai truong
