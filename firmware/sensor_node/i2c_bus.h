@@ -3,10 +3,10 @@
 #include <stdint.h> //Kieu uint8_t, uint16_t
 #include "sl_status.h" //Kieu sl_status_t
 #include "em_gpio.h" //Kieu GPIO_Port_TypeDef, gpioPortC
-#define I2C_BUS_SCL_PORT gpioPortC //Chan SCL: PC04 (pad P25 tren board, truoc day la PTI)
-#define I2C_BUS_SCL_PIN 4
-#define I2C_BUS_SDA_PORT gpioPortC //Chan SDA: PC05 (pad P27 tren board, truoc day la PTI)
-#define I2C_BUS_SDA_PIN 5
+#define I2C_BUS_SCL_PORT gpioPortB //Chan SCL: PB00 (chan 7 header EXP, chung voi nut BTN0)
+#define I2C_BUS_SCL_PIN 0
+#define I2C_BUS_SDA_PORT gpioPortB //Chan SDA: PB01 (chan 9 header EXP, chung voi nut BTN1)
+#define I2C_BUS_SDA_PIN 1
 #define I2C_BUS_TIMEOUT_MILLISECONDS 20 //Thoi gian toi da cho 1 lan truyen I2C
 void i2c_bus_init(void); //Giai phong bus, cau hinh chan, bat I2C0 va ngat
 sl_status_t i2c_bus_write(uint8_t address, const uint8_t *data, uint16_t length); //Ghi length byte toi thiet bi co dia chi 7 bit address

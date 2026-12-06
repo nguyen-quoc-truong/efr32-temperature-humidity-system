@@ -120,6 +120,9 @@ void ble_advertising_start(void){
   status = sl_bt_system_get_identity_address(&address, &address_type); //Lay dia chi de tao nonce
   app_assert_status(status);
   memcpy(own_address, address.addr, sizeof(own_address)); //Thu tu byte giong dia chi client nhan duoc khi quet
+  if (advertising_mode==ADVERTISING_MODE_SECURE){ //Che do ma hoa: tao goi hop le ngay tu dau, khong phat goi toan so 0
+    build_secure_packet(); //Luc nay chua co so do, 2 bit hop le = 0
+  } //Het kiem tra che do
   status = sl_bt_advertiser_create_set(&advertising_set_handle); //Tao advertising set
   app_assert_status(status);
   status = sl_bt_advertiser_set_timing(advertising_set_handle, interval_units, interval_units, 0, 0); //min = max = chu ky, quang ba mai mai
