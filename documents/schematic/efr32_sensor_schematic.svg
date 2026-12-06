@@ -1,0 +1,326 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1080" viewBox="0 0 2000 1080" xmlns:c2pa="http://c2pa.org/manifest">
+<rect width="2000" height="1080" fill="#ffffff"/>
+<rect x="16" y="16" width="1968" height="1048" rx="0" fill="none" stroke="#555" stroke-width="1.5"/>
+<text x="40" y="58" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" text-anchor="start" font-weight="bold" fill="#111">Temperature and humidity monitoring system - circuit schematic</text>
+<text x="40" y="84" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="start" font-weight="normal" fill="#444">EFR32xG21 (BRD4180B on BRD4001A) + DHT22 (1-Wire) + AHT20/BMP280 module (I2C0). EXP header pinout per UG427 Table 3.1; nets with the same name are connected.</text>
+<rect x="60" y="110" width="520" height="780" rx="6" fill="#f4f6fa" stroke="#111" stroke-width="2.5"/>
+<text x="80" y="140" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" text-anchor="start" font-weight="bold" fill="#111">BRD4001A WSTK mainboard + BRD4180B radio board</text>
+<rect x="90" y="160" width="460" height="330" rx="6" fill="#ffffff" stroke="#111" stroke-width="2"/>
+<text x="105" y="188" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" text-anchor="start" font-weight="bold" fill="#111">U0  EFR32MG21A020F1024IM32</text>
+<text x="105" y="208" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#444">Cortex-M33, 2.4 GHz BLE, 1 MB flash</text>
+<text x="105" y="242" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#444">Pin</text>
+<text x="160" y="242" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#444">Function</text>
+<text x="300" y="242" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#444">Used for</text>
+<line x1="105" y1="250" x2="535" y2="250" stroke="#999" stroke-width="1" stroke-linecap="round"/>
+<text x="105" y="276" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#111">PC01</text>
+<text x="160" y="276" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">GPIO open-drain</text>
+<text x="300" y="276" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">DHT22 data (J1 pin 6)</text>
+<text x="105" y="310" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#111">PB00</text>
+<text x="160" y="310" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">I2C0 SCL</text>
+<text x="300" y="310" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">AHT20 clock (J1 pin 7)</text>
+<text x="105" y="344" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#111">PB01</text>
+<text x="160" y="344" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">I2C0 SDA</text>
+<text x="300" y="344" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">AHT20 data (J1 pin 9)</text>
+<text x="105" y="378" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#111">PA05</text>
+<text x="160" y="378" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">USART0 TX</text>
+<text x="300" y="378" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">VCOM to PC</text>
+<text x="105" y="412" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#111">PA06</text>
+<text x="160" y="412" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">USART0 RX</text>
+<text x="300" y="412" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">VCOM from PC</text>
+<text x="105" y="446" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#111">RF</text>
+<text x="160" y="446" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">BLE radio</text>
+<text x="300" y="446" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#111">advertising</text>
+<text x="105" y="476" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#b3261e">PB00/PB01 are shared with BTN0/BTN1: do not press while running</text>
+<rect x="90" y="510" width="220" height="110" rx="6" fill="#ffffff" stroke="#111" stroke-width="2"/>
+<text x="103" y="537" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" text-anchor="start" font-weight="bold" fill="#111">Memory LCD</text>
+<text x="103" y="558" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">LS013B7DH03, 128x128</text>
+<text x="103" y="578" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#444">SPI on PC00/PC02/PC03</text>
+<text x="103" y="598" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#b3261e">(J1 pins 4/8/10: keep free)</text>
+<rect x="330" y="510" width="220" height="110" rx="6" fill="#ffffff" stroke="#111" stroke-width="2"/>
+<text x="343" y="537" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" text-anchor="start" font-weight="bold" fill="#111">Buttons / LEDs</text>
+<text x="343" y="558" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">BTN0/BTN1 on PB00/PB01</text>
+<text x="343" y="578" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#b3261e">= I2C bus in sensor_node</text>
+<text x="343" y="598" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">LED0/LED1 on PD02/PD03</text>
+<rect x="90" y="640" width="460" height="90" rx="6" fill="#ffffff" stroke="#111" stroke-width="2"/>
+<text x="103" y="667" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" text-anchor="start" font-weight="bold" fill="#111">Power</text>
+<text x="103" y="688" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">USB 5 V -&gt; on-board regulator -&gt; 3.3 V</text>
+<text x="103" y="708" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">3.3 V on J1 pin 20, GND on J1 pin 1 (pin 18 is 5 V: do not use)</text>
+<rect x="90" y="750" width="460" height="110" rx="6" fill="#ffffff" stroke="#111" stroke-width="2"/>
+<text x="103" y="777" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" text-anchor="start" font-weight="bold" fill="#111">J-Link debugger + VCOM bridge</text>
+<text x="103" y="798" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">USB &lt;-&gt; USART0 (PA05 TX, PA06 RX)</text>
+<text x="103" y="818" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#444">115200 baud, 8N1, flow control none (PC01 free)</text>
+<text x="103" y="838" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#444">also used to flash the firmware</text>
+<text x="780" y="130" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" text-anchor="middle" font-weight="bold" fill="#111">J1  EXP header (20-pin)</text>
+<rect x="755" y="142" width="50" height="304" rx="2" fill="#ffffff" stroke="#111" stroke-width="2"/>
+<rect x="763" y="155" width="10" height="10" fill="#111"/>
+<line x1="755" y1="160" x2="735" y2="160" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="154" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">20</text>
+<rect x="694" y="148" width="34" height="22" rx="3" fill="#fde7e5" stroke="#b3261e" stroke-width="1.2"/>
+<text x="723" y="165" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="bold" fill="#b3261e">3V3</text>
+<rect x="787" y="155" width="10" height="10" fill="#111"/>
+<line x1="805" y1="160" x2="825" y2="160" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="154" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">19</text>
+<text x="837" y="165" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#333">BOARD_ID_SDA</text>
+<rect x="763" y="185" width="10" height="10" fill="#111"/>
+<line x1="755" y1="190" x2="735" y2="190" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="184" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">18</text>
+<rect x="702" y="178" width="26" height="22" rx="3" fill="#fff4e0" stroke="#a15c00" stroke-width="1.2"/>
+<text x="723" y="195" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="bold" fill="#a15c00">5V</text>
+<rect x="787" y="185" width="10" height="10" fill="#111"/>
+<line x1="805" y1="190" x2="825" y2="190" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="184" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">17</text>
+<text x="837" y="195" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#333">BOARD_ID_SCL</text>
+<rect x="763" y="215" width="10" height="10" fill="#111"/>
+<line x1="755" y1="220" x2="735" y2="220" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="214" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">16</text>
+<text x="723" y="225" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="normal" fill="#333">NC</text>
+<rect x="787" y="215" width="10" height="10" fill="#111"/>
+<line x1="805" y1="220" x2="825" y2="220" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="214" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">15</text>
+<rect x="832" y="208" width="26" height="22" rx="3" fill="#fff4e0" stroke="#a15c00" stroke-width="1.2"/>
+<text x="837" y="225" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#a15c00">NC</text>
+<rect x="763" y="245" width="10" height="10" fill="#111"/>
+<line x1="755" y1="250" x2="735" y2="250" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="244" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">14</text>
+<text x="723" y="255" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="normal" fill="#333">UART_RX / PA06</text>
+<rect x="787" y="245" width="10" height="10" fill="#111"/>
+<line x1="805" y1="250" x2="825" y2="250" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="244" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">13</text>
+<text x="837" y="255" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#333">PD03 / GPIO</text>
+<rect x="763" y="275" width="10" height="10" fill="#111"/>
+<line x1="755" y1="280" x2="735" y2="280" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="274" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">12</text>
+<text x="723" y="285" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="normal" fill="#333">UART_TX / PA05</text>
+<rect x="787" y="275" width="10" height="10" fill="#111"/>
+<line x1="805" y1="280" x2="825" y2="280" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="274" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">11</text>
+<text x="837" y="285" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#333">PD02 / GPIO</text>
+<rect x="763" y="305" width="10" height="10" fill="#111"/>
+<line x1="755" y1="310" x2="735" y2="310" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="304" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">10</text>
+<text x="723" y="315" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="normal" fill="#333">SPI_CS / PC03</text>
+<rect x="787" y="305" width="10" height="10" fill="#111"/>
+<line x1="805" y1="310" x2="825" y2="310" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="304" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">9</text>
+<rect x="832" y="298" width="98" height="22" rx="3" fill="#e8f0fb" stroke="#1a56a6" stroke-width="1.2"/>
+<text x="837" y="315" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#1a56a6">PB01 / GPIO</text>
+<rect x="763" y="335" width="10" height="10" fill="#111"/>
+<line x1="755" y1="340" x2="735" y2="340" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="334" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">8</text>
+<text x="723" y="345" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="normal" fill="#333">SPI_CLK / PC02</text>
+<rect x="787" y="335" width="10" height="10" fill="#111"/>
+<line x1="805" y1="340" x2="825" y2="340" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="334" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">7</text>
+<rect x="832" y="328" width="98" height="22" rx="3" fill="#e8f0fb" stroke="#1a56a6" stroke-width="1.2"/>
+<text x="837" y="345" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#1a56a6">PB00 / GPIO</text>
+<rect x="763" y="365" width="10" height="10" fill="#111"/>
+<line x1="755" y1="370" x2="735" y2="370" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="364" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">6</text>
+<rect x="598" y="358" width="130" height="22" rx="3" fill="#e8f0fb" stroke="#1a56a6" stroke-width="1.2"/>
+<text x="723" y="375" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="bold" fill="#1a56a6">SPI_MISO / PC01</text>
+<rect x="787" y="365" width="10" height="10" fill="#111"/>
+<line x1="805" y1="370" x2="825" y2="370" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="364" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">5</text>
+<text x="837" y="375" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#333">NC</text>
+<rect x="763" y="395" width="10" height="10" fill="#111"/>
+<line x1="755" y1="400" x2="735" y2="400" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="394" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">4</text>
+<text x="723" y="405" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="normal" fill="#333">SPI_MOSI / PC00</text>
+<rect x="787" y="395" width="10" height="10" fill="#111"/>
+<line x1="805" y1="400" x2="825" y2="400" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="394" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">3</text>
+<text x="837" y="405" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="normal" fill="#333">NC</text>
+<rect x="763" y="425" width="10" height="10" fill="#111"/>
+<line x1="755" y1="430" x2="735" y2="430" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="745" y="424" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="end" font-weight="normal" fill="#555">2</text>
+<text x="723" y="435" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="end" font-weight="normal" fill="#333">VMCU</text>
+<rect x="787" y="425" width="10" height="10" fill="#111"/>
+<line x1="805" y1="430" x2="825" y2="430" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="815" y="424" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="10" text-anchor="start" font-weight="normal" fill="#555">1</text>
+<rect x="832" y="418" width="34" height="22" rx="3" fill="#ececec" stroke="#111" stroke-width="1.2"/>
+<text x="837" y="435" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13" text-anchor="start" font-weight="bold" fill="#111">GND</text>
+<text x="600" y="478" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">Used pins:</text>
+<text x="600" y="497" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#b3261e">pin 20 3V3  -&gt; net +3V3</text>
+<text x="600" y="516" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#1a56a6">pin 6 PC01  -&gt; net DHT22_DATA</text>
+<text x="600" y="535" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#1a56a6">pin 7 PB00  -&gt; net I2C_SCL</text>
+<text x="600" y="554" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#1a56a6">pin 9 PB01  -&gt; net I2C_SDA</text>
+<text x="600" y="573" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">pin 1 GND   -&gt; net GND</text>
+<text x="600" y="598" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#a15c00">Pins 15/16 (labelled I2C on other</text>
+<text x="600" y="614" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#a15c00">radio boards) are NC on BRD4180B.</text>
+<text x="600" y="638" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#a15c00">Pins 4/8/10 = LCD SPI: keep free.</text>
+<text x="600" y="654" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#a15c00">Pin 18 = 5 V: never use for sensors.</text>
+<rect x="1000" y="112" width="980" height="388" rx="8" fill="none" stroke="#888" stroke-width="1.5" stroke-dasharray="8 6"/>
+<text x="1020" y="140" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" text-anchor="start" font-weight="bold" fill="#333">Sensor 1 - DHT22 / AM2302 (single-wire digital, 3.3-6 V)</text>
+<rect x="1420" y="300" width="200" height="160" rx="6" fill="#fff7e6" stroke="#111" stroke-width="2.5"/>
+<text x="1520" y="330" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" text-anchor="middle" font-weight="bold" fill="#111">U1  DHT22</text>
+<text x="1520" y="352" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="middle" font-weight="normal" fill="#444">AM2302</text>
+<text x="1520" y="372" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#444">-40..80 C, 0..100 %RH</text>
+<text x="1430" y="410" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">1 VDD  2 DATA</text>
+<text x="1430" y="428" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">3 NC   4 GND</text>
+<line x1="1380" y1="330" x2="1420" y2="330" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1406" y="324" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">1</text>
+<line x1="1380" y1="360" x2="1420" y2="360" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1406" y="354" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">2</text>
+<line x1="1380" y1="390" x2="1420" y2="390" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1406" y="384" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">3</text>
+<line x1="1380" y1="420" x2="1420" y2="420" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1406" y="414" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">4</text>
+<polyline points="1380,330 1340,330 1340,250" fill="none" stroke="#111" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1340" y1="250" x2="1340" y2="228" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<line x1="1326" y1="228" x2="1354" y2="228" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="1340" y="220" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#b3261e">+3V3</text>
+<line x1="1373" y1="383" x2="1387" y2="397" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1373" y1="397" x2="1387" y2="383" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1380" y1="420" x2="1340" y2="420" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1340" y1="420" x2="1340" y2="436" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<line x1="1324" y1="436" x2="1356" y2="436" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="1330" y1="442" x2="1350" y2="442" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1336" y1="448" x2="1344" y2="448" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1030,360 1038,349 1140,349 1140,371 1038,371" fill="#e8f0fb" stroke="#1a56a6" stroke-width="1.5"/>
+<text x="1042" y="365" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1a56a6">DHT22_DATA</text>
+<line x1="1140" y1="360" x2="1380" y2="360" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1030" y="395" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#1a56a6">from J1 pin 6 (PC01)</text>
+<line x1="1250" y1="250" x2="1250" y2="279.0" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<rect x="1241" y="279.0" width="18" height="52.0" rx="2" fill="#fff" stroke="#111" stroke-width="2"/>
+<line x1="1250" y1="331.0" x2="1250" y2="360" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="1266" y="301.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="start" font-weight="bold" fill="#111">R1</text>
+<text x="1266" y="319.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">10 kOhm</text>
+<line x1="1250" y1="250" x2="1250" y2="228" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<line x1="1236" y1="228" x2="1264" y2="228" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="1250" y="220" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#b3261e">+3V3</text>
+<circle cx="1250" cy="360" r="5" fill="#111"/>
+<line x1="1810" y1="300" x2="1810" y2="278" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<line x1="1796" y1="278" x2="1824" y2="278" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="1810" y="270" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#b3261e">+3V3</text>
+<line x1="1810" y1="300" x2="1810" y2="354.0" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<line x1="1794" y1="354.0" x2="1826" y2="354.0" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="1794" y1="366.0" x2="1826" y2="366.0" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="1810" y1="366.0" x2="1810" y2="420" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="1834" y="356.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="start" font-weight="bold" fill="#111">C1</text>
+<text x="1834" y="374.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">100 nF</text>
+<line x1="1810" y1="420" x2="1810" y2="436" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<line x1="1794" y1="436" x2="1826" y2="436" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="1800" y1="442" x2="1820" y2="442" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1806" y1="448" x2="1814" y2="448" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="1834" y="400" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">next to U1</text>
+<text x="1020" y="474" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">DATA is open-drain: MCU and sensor only pull low, R1 returns the line to 3.3 V.</text>
+<text x="1020" y="490" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">Internal pull-up (~40 kOhm) is too weak for 1-Wire timing; a 3-pin DHT22 module already contains R1.</text>
+<rect x="1000" y="512" width="980" height="380" rx="8" fill="none" stroke="#888" stroke-width="1.5" stroke-dasharray="8 6"/>
+<text x="1020" y="540" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" text-anchor="start" font-weight="bold" fill="#333">Sensor 2 - AHT20 + BMP280 breakout module (I2C, 3.3 V)</text>
+<rect x="1440" y="560" width="520" height="316" rx="6" fill="#eef7f1" stroke="#111" stroke-width="2.5" stroke-dasharray="10 6"/>
+<text x="1700" y="586" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" text-anchor="middle" font-weight="bold" fill="#111">U2  AHT20 + BMP280 module</text>
+<line x1="1400" y1="610" x2="1440" y2="610" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1448" y="615" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">VIN</text>
+<line x1="1400" y1="660" x2="1440" y2="660" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1448" y="665" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">SCL</text>
+<line x1="1400" y1="720" x2="1440" y2="720" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1448" y="725" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">SDA</text>
+<line x1="1400" y1="800" x2="1440" y2="800" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1448" y="805" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">GND</text>
+<line x1="1400" y1="610" x2="1380" y2="610" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1380" y1="610" x2="1380" y2="588" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<line x1="1366" y1="588" x2="1394" y2="588" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="1380" y="580" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#b3261e">+3V3</text>
+<line x1="1400" y1="800" x2="1380" y2="800" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1380" y1="800" x2="1380" y2="816" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<line x1="1364" y1="816" x2="1396" y2="816" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="1370" y1="822" x2="1390" y2="822" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="1376" y1="828" x2="1384" y2="828" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1030,660 1038,649 1113,649 1113,671 1038,671" fill="#e8f0fb" stroke="#1a56a6" stroke-width="1.5"/>
+<text x="1042" y="665" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1a56a6">I2C_SCL</text>
+<line x1="1113" y1="660" x2="1400" y2="660" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<polygon points="1030,720 1038,709 1113,709 1113,731 1038,731" fill="#e8f0fb" stroke="#1a56a6" stroke-width="1.5"/>
+<text x="1042" y="725" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#1a56a6">I2C_SDA</text>
+<line x1="1113" y1="720" x2="1400" y2="720" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1030" y="692" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#1a56a6">from J1 pin 7 (PB00)</text>
+<text x="1030" y="752" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#1a56a6">from J1 pin 9 (PB01)</text>
+<line x1="1490" y1="610" x2="1590" y2="610" stroke="#2e6b45" stroke-width="2" stroke-linecap="round"/>
+<line x1="1490" y1="660" x2="1940" y2="660" stroke="#2e6b45" stroke-width="2" stroke-linecap="round"/>
+<line x1="1490" y1="720" x2="1940" y2="720" stroke="#2e6b45" stroke-width="2" stroke-linecap="round"/>
+<line x1="1540" y1="610" x2="1540" y2="609.0" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<rect x="1531" y="609.0" width="18" height="52.0" rx="2" fill="#fff" stroke="#111" stroke-width="2"/>
+<line x1="1540" y1="661.0" x2="1540" y2="660" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="1556" y="631.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="start" font-weight="bold" fill="#111"></text>
+<text x="1556" y="649.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111"></text>
+<line x1="1590" y1="610" x2="1590" y2="639.0" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<rect x="1581" y="639.0" width="18" height="52.0" rx="2" fill="#fff" stroke="#111" stroke-width="2"/>
+<line x1="1590" y1="691.0" x2="1590" y2="720" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+<text x="1606" y="661.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="start" font-weight="bold" fill="#111"></text>
+<text x="1606" y="679.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111"></text>
+<circle cx="1540" cy="610" r="5" fill="#111"/>
+<circle cx="1590" cy="610" r="5" fill="#111"/>
+<circle cx="1540" cy="660" r="5" fill="#111"/>
+<circle cx="1590" cy="720" r="5" fill="#111"/>
+<text x="1608" y="626" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#2e6b45">R2, R3 pull-up on module</text>
+<text x="1608" y="642" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#2e6b45">(typically 4.7-10 kOhm)</text>
+<rect x="1660" y="770" width="120" height="76" rx="6" fill="#ffffff" stroke="#2e6b45" stroke-width="2"/>
+<text x="1720" y="795" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="middle" font-weight="bold" fill="#111">U3 AHT20</text>
+<text x="1720" y="813" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">address 0x38</text>
+<text x="1720" y="831" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#444">read by firmware</text>
+<rect x="1810" y="770" width="130" height="76" rx="6" fill="#ffffff" stroke="#2e6b45" stroke-width="2"/>
+<text x="1875" y="795" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="middle" font-weight="bold" fill="#111">U4 BMP280</text>
+<text x="1875" y="813" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">address 0x77</text>
+<text x="1875" y="831" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#b3261e">not read</text>
+<line x1="1690" y1="660" x2="1690" y2="770" stroke="#2e6b45" stroke-width="2" stroke-linecap="round"/>
+<circle cx="1690" cy="660" r="5" fill="#111"/>
+<text x="1686" y="762" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" text-anchor="end" font-weight="normal" fill="#2e6b45">SCL</text>
+<line x1="1840" y1="660" x2="1840" y2="770" stroke="#2e6b45" stroke-width="2" stroke-linecap="round"/>
+<circle cx="1840" cy="660" r="5" fill="#111"/>
+<text x="1836" y="762" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" text-anchor="end" font-weight="normal" fill="#2e6b45">SCL</text>
+<line x1="1750" y1="720" x2="1750" y2="770" stroke="#2e6b45" stroke-width="2" stroke-linecap="round"/>
+<circle cx="1750" cy="720" r="5" fill="#111"/>
+<text x="1754" y="762" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#2e6b45">SDA</text>
+<line x1="1910" y1="720" x2="1910" y2="770" stroke="#2e6b45" stroke-width="2" stroke-linecap="round"/>
+<circle cx="1910" cy="720" r="5" fill="#111"/>
+<text x="1914" y="762" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#2e6b45">SDA</text>
+<text x="1452" y="866" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">Chip VDD/GND tied to VIN/GND inside the module</text>
+<text x="1020" y="820" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">I2C0: 100 kHz, interrupt driven,</text>
+<text x="1020" y="836" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">9-clock bus recovery on start-up.</text>
+<text x="1020" y="852" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">AHT20 0x38, BMP280 0x77: no conflict.</text>
+<text x="1020" y="872" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#b3261e">Never power the module from 5 V.</text>
+<rect x="60" y="930" width="520" height="110" rx="6" fill="#f4f6fa" stroke="#111" stroke-width="2.5"/>
+<text x="80" y="960" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" text-anchor="start" font-weight="bold" fill="#111">PC - Win32 application</text>
+<text x="80" y="982" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#111">COM port (J-Link VCOM), framed protocol $...*XX</text>
+<text x="80" y="1002" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#444">SQLite database + Supabase cloud sync</text>
+<text x="80" y="1022" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#444">Android phone receives BLE advertising (no wire)</text>
+<line x1="290" y1="860" x2="290" y2="930" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<text x="302" y="905" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">USB cable</text>
+<rect x="600" y="908" width="900" height="136" rx="4" fill="#ffffff" stroke="#111" stroke-width="1.5"/>
+<text x="616" y="932" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="start" font-weight="bold" fill="#111">Connection list</text>
+<text x="616" y="952" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="bold" fill="#111">Net</text>
+<text x="760" y="952" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="bold" fill="#111">Board connection</text>
+<text x="960" y="952" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="bold" fill="#111">EFR32</text>
+<text x="1040" y="952" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="bold" fill="#111">Device pins</text>
+<text x="616" y="969" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">+3V3</text>
+<text x="760" y="969" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">J1 EXP header pin 20</text>
+<text x="960" y="969" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">-</text>
+<text x="1040" y="969" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">U1.1, U2.VIN, R1, C1</text>
+<text x="616" y="986" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GND</text>
+<text x="760" y="986" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">J1 EXP header pin 1</text>
+<text x="960" y="986" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">-</text>
+<text x="1040" y="986" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">U1.4, U2.GND, C1</text>
+<text x="616" y="1003" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">DHT22_DATA</text>
+<text x="760" y="1003" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">J1 EXP header pin 6</text>
+<text x="960" y="1003" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">PC01</text>
+<text x="1040" y="1003" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">U1.2, R1 (pull-up to +3V3)</text>
+<text x="616" y="1020" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">I2C_SCL</text>
+<text x="760" y="1020" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">J1 EXP header pin 7</text>
+<text x="960" y="1020" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">PB00</text>
+<text x="1040" y="1020" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">U2.SCL</text>
+<text x="616" y="1037" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">I2C_SDA</text>
+<text x="760" y="1037" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">J1 EXP header pin 9</text>
+<text x="960" y="1037" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">PB01</text>
+<text x="1040" y="1037" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="12" text-anchor="start" font-weight="normal" fill="#111">U2.SDA</text>
+<rect x="1516" y="908" width="454" height="136" rx="4" fill="#ffffff" stroke="#111" stroke-width="1.5"/>
+<text x="1532" y="932" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" text-anchor="start" font-weight="bold" fill="#111">Title block</text>
+<text x="1532" y="954" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">Project</text>
+<text x="1602" y="954" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">efr32-temperature-humidity-system</text>
+<text x="1532" y="972" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">Author</text>
+<text x="1602" y="972" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">Nguyen Quoc Truong - 22200172</text>
+<text x="1532" y="990" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">Course</text>
+<text x="1602" y="990" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">Computer interface and data acquisition</text>
+<text x="1532" y="1008" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">Revision</text>
+<text x="1602" y="1008" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">C - 2026-12-06 (I2C on J1 pins 7/9)</text>
+<text x="1532" y="1026" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">Sheet</text>
+<text x="1602" y="1026" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">1 / 1</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo1YzQ1YmE4MC00ZjZhLTQ0MGYtODVhZi0zOTA5MDZjM2UyOWYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaJvn+h0fHsPbQr1aHaN0X44AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDphYTg4N2Q0Mi04NWQyLTQyYTgtOTZiZi1hMTc4MjBlYjQ3YWZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNosRP52uVBj+LLWsV+L5FwQQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggOCqeZr7jAKo8jr29aA9XddilP3vTOgzrA3FejZkmyqekZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaOhVPmWRff73j/73j8EkyRMAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIEEgqxF1s0Bk9kMEez0ytKplwnwx+g0k8xIlrXpei/+bZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GaizZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjVjNDViYTgwLTRmNmEtNDQwZi04NWFmLTM5MDkwNmMzZTI5Zi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjQwZDFhOTFiLTQ3OGQtNGMzYS04MzAxLTk5ZTIzMjQwZjU5MXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCA4Kp5mvuMAqjyOvb1oD1d12KU/e9M6DOsDcV6NmSbKp6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg4+ELUmQFTVUxedksyr0FGJ7ztepOoBHqbdsCC0NKSVuiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgggJyOt44UE5yv9FYg7bluF4EQexAT5UGuAXrnE1oKCEt0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQMa56OYxEG9xo9oBFjsQkr6yLklvHxbpRsjKE8tso6iq4SvCl5UJgPohvDQU4jue2JHFl6OWDzcKvD5aJ8WrLSA=</c2pa:manifest></metadata></svg>
