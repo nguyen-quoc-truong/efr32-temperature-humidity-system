@@ -168,6 +168,18 @@ static void run_measurement_cycle(void){ //1 chu ky do: DHT22 doc ngay, AHT20 ra
   refresh_display(); //Ve lai LCD voi gia tri DHT22 moi
 } //Het ham run_measurement_cycle
 
+static void run_attack_test(bool forged){ //TEST FORGED / TEST REPLAY: chi dung de demo chong tan cong o Cau 3
+  sl_status_t status = ble_advertising_start_attack_test(forged); //Bat dau phat goi tan cong tu chu ky do tiep theo
+
+  if (status==SL_STATUS_OK){
+    uart_protocol_send_ok(forged ? "TEST FORGED" : "TEST REPLAY");
+  } else if (status==SL_STATUS_NOT_READY){
+    uart_protocol_send_error("TEST NO OLD PACKET YET"); //Can it nhat 5 goi ma hoa
+  } else {
+    uart_protocol_send_error("TEST NEEDS BLE SECURE"); //Chi thu khi dang phat goi ma hoa
+  } //Het kiem tra ket qua
+} //Het ham run_attack_test
+
 static void handle_command(const uart_command_t *command){ //Thuc hien lenh PC gui xuong
   switch (command->type){
     case UART_COMMAND_SET_PERIOD: //SET PERIOD <ms>
@@ -219,6 +231,12 @@ static void handle_command(const uart_command_t *command){ //Thuc hien lenh PC g
       ble_advertising_set_mode(configuration.advertising_mode); //Co hieu luc tu chu ky do tiep theo
       save_configuration(); //Luu vao flash
       uart_protocol_send_ok("BLE");
+      break;
+    case UART_COMMAND_TEST_FORGED: //TEST FORGED
+      run_attack_test(true);
+      break;
+    case UART_COMMAND_TEST_REPLAY: //TEST REPLAY
+      run_attack_test(false);
       break;
     case UART_COMMAND_GET_CONFIG: //GET CONFIG
       uart_protocol_send_config(&configuration);

@@ -23,6 +23,10 @@
 #define SECURE_CIPHERTEXT_INDEX 21 //Goi ma hoa: 6 byte ban ma roi 4 byte tag
 #define SECURE_COUNTER_KEY 0x01001 //Khoa NVM3 luu gioi han bo dem bao mat
 #define SECURE_COUNTER_RESERVE 1000 //Moi lan ghi flash danh truoc 1000 gia tri, giam so lan ghi
+#define SECURE_PACKET_LENGTH 31 //Goi quang ba legacy dai 31 byte
+#define ATTACK_CYCLES 3 //Lenh TEST phat goi tan cong trong 3 chu ky do roi tu quay ve goi that
+#define ATTACK_COUNTER_OFFSET 500 //Goi gia dung bo dem lon hon bo dem that de client khong bo qua nhu goi trung
+#define REPLAY_SNAPSHOT_INTERVAL 5 //Cu 5 goi ma hoa thi luu lai 1 goi cu de dung cho TEST REPLAY
 
 static uint8_t advertising_set_handle = 0xFF; //Handle cua advertising set, 0xFF la chua tao
 static bool advertising_started = false; //Da bat dau quang ba chua
@@ -33,6 +37,11 @@ static uint32_t secure_counter = 0; //Goi ma hoa: bo dem 32 bit, khong bao gio l
 static uint32_t secure_counter_limit = 0; //Gia tri lon nhat da danh truoc trong flash
 static uint8_t own_address[ADVERTISING_CRYPTO_ADDRESS_LENGTH]; //Dia chi Bluetooth cua board, dung trong nonce
 static sensor_readings_t current_readings; //So do moi nhat, dung de nen khi phat goi ma hoa
+static bool secure_packet_valid = false; //secure_data da duoc ma hoa it nhat 1 lan
+static uint8_t replay_data[SECURE_PACKET_LENGTH]; //Ban sao 1 goi ma hoa cu, gia lap ke tan cong da ghi lai goi
+static bool replay_saved = false; //Da co goi cu de phat lai chua
+static uint8_t attack_data[SECURE_PACKET_LENGTH]; //Goi dang dung de thu tan cong
+static uint32_t attack_cycles_remaining = 0; //So chu ky do con phat goi tan cong
 
 static uint8_t plain_data[] = { //Goi thuong 31 byte (Cau 1)
   0x02, 0x01, 0x06, //Flags: dai 2, loai 0x01, gia tri 0x06 (LE General Discoverable, khong ho tro BR/EDR)
@@ -96,6 +105,10 @@ static bool build_secure_packet(void){ //Nen, tang bo dem, ma hoa vao secure_dat
   uint8_t packed[SENSOR_PACKET_PACKED_LENGTH]; //So do da nen
   uint8_t nonce[ADVERTISING_CRYPTO_NONCE_LENGTH]; //Nonce cua lan ma hoa nay
 
+  if (secure_packet_valid && ((secure_counter%REPLAY_SNAPSHOT_INTERVAL)==0)){ //Luu goi hien tai truoc khi tao goi moi, nen goi luu luon cu hon goi dang phat
+    memcpy(replay_data, secure_data, sizeof(replay_data)); //Giong ke tan cong thu lai 1 goi that
+    replay_saved = true;
+  } //Het kiem tra luu goi cu
   secure_counter++; //Moi goi 1 gia tri moi: khong bao gio ma hoa 2 noi dung khac nhau voi cung nonce
   if (secure_counter>=secure_counter_limit){ //Da dung het khoang danh truoc
     reserve_secure_counter(); //Ghi khoang moi vao flash
@@ -106,7 +119,11 @@ static bool build_secure_packet(void){ //Nen, tang bo dem, ma hoa vao secure_dat
   secure_data[SECURE_COUNTER_INDEX + 3] = (uint8_t)((secure_counter>>24)&0xFF);
   sensor_packet_pack(&current_readings, packed); //9 byte so do nen con 6 byte
   advertising_crypto_build_nonce(own_address, secure_counter, nonce); //Dia chi + bo dem + "SEC"
-  return advertising_crypto_encrypt(nonce, &secure_data[SECURE_ADDITIONAL_DATA_INDEX], SECURE_ADDITIONAL_DATA_LENGTH, packed, sizeof(packed), &secure_data[SECURE_CIPHERTEXT_INDEX])==SL_STATUS_OK; //Ban ma + tag ghi thang vao goi
+  if (advertising_crypto_encrypt(nonce, &secure_data[SECURE_ADDITIONAL_DATA_INDEX], SECURE_ADDITIONAL_DATA_LENGTH, packed, sizeof(packed), &secure_data[SECURE_CIPHERTEXT_INDEX])!=SL_STATUS_OK){ //Ban ma + tag ghi thang vao goi
+    return false;
+  } //Het kiem tra ma hoa
+  secure_packet_valid = true;
+  return true;
 } //Het ham build_secure_packet
 
 void ble_advertising_start(void){
@@ -172,17 +189,45 @@ void ble_advertising_commit(void){
 
   packet_count++; //Goi thuong: moi chu ky do tang 1 lan
   put_uint16(COUNT_INDEX, packet_count); //Ghi bo dem goi thuong
-  if (advertising_mode==ADVERTISING_MODE_SECURE){ //Che do ma hoa
-    if ((!advertising_started) || (!build_secure_packet())){ //Chua co dia chi (chua boot) hoac ma hoa loi
+  if (!advertising_started){ //Stack chua boot, chua co dia chi va advertising set
+    return;
+  } //Het kiem tra da quang ba
+  if (attack_cycles_remaining>0){ //Dang thu tan cong: phat goi gia hoac goi cu thay cho goi that
+    attack_cycles_remaining--;
+    packet = attack_data;
+    length = sizeof(attack_data);
+  } else {
+    if ((advertising_mode==ADVERTISING_MODE_SECURE) && (!build_secure_packet())){ //Ma hoa loi
       return; //Giu goi cu, khong phat goi sai
     } //Het kiem tra tao goi ma hoa
-  } //Het kiem tra che do
-  if (advertising_started){ //Chi nap lai khi stack da boot va set da tao
     packet = active_packet(&length); //Goi cua che do hien tai
-    status = sl_bt_legacy_advertiser_set_data(advertising_set_handle, sl_bt_advertiser_advertising_data_packet, length, packet); //Nap goi moi, dang quang ba van nap duoc
-    app_assert_status(status);
-  } //Het kiem tra da quang ba
+  } //Het kiem tra thu tan cong
+  status = sl_bt_legacy_advertiser_set_data(advertising_set_handle, sl_bt_advertiser_advertising_data_packet, length, packet); //Nap goi moi, dang quang ba van nap duoc
+  app_assert_status(status);
 } //Het ham ble_advertising_commit
+
+sl_status_t ble_advertising_start_attack_test(bool forged){
+  uint32_t fake_counter = secure_counter + ATTACK_COUNTER_OFFSET; //Bo dem cua goi gia
+
+  if ((advertising_mode!=ADVERTISING_MODE_SECURE) || (!secure_packet_valid)){ //Chi thu duoc khi dang phat goi ma hoa
+    return SL_STATUS_INVALID_STATE;
+  } //Het kiem tra che do
+  if (forged){ //Goi gia: sua goi that ma khong co khoa de tinh lai tag
+    memcpy(attack_data, secure_data, sizeof(attack_data));
+    attack_data[SECURE_COUNTER_INDEX] = (uint8_t)(fake_counter&0xFF); //Doi bo dem, client se tao nonce khac nen tag sai
+    attack_data[SECURE_COUNTER_INDEX + 1] = (uint8_t)((fake_counter>>8)&0xFF);
+    attack_data[SECURE_COUNTER_INDEX + 2] = (uint8_t)((fake_counter>>16)&0xFF);
+    attack_data[SECURE_COUNTER_INDEX + 3] = (uint8_t)((fake_counter>>24)&0xFF);
+    attack_data[SECURE_CIPHERTEXT_INDEX] ^= 0x01; //Lat them 1 bit ban ma, gia lap sua so do
+  } else { //Phat lai: dung nguyen 1 goi that da ghi tu truoc
+    if (!replay_saved){ //Chua du 5 goi ma hoa
+      return SL_STATUS_NOT_READY;
+    } //Het kiem tra goi cu
+    memcpy(attack_data, replay_data, sizeof(attack_data));
+  } //Het phan loai tan cong
+  attack_cycles_remaining = ATTACK_CYCLES; //Bat dau tu chu ky do tiep theo
+  return SL_STATUS_OK;
+} //Het ham ble_advertising_start_attack_test
 
 sl_status_t ble_advertising_set_interval(uint32_t interval_milliseconds){
   sl_status_t status; //Ket qua goi ham BLE

@@ -12,6 +12,7 @@ void ble_advertising_set_mode(advertising_mode_t mode); //Chon goi thuong hoac g
 void ble_advertising_set_dht22(bool valid, int16_t temperature_tenths, uint16_t humidity_tenths); //Ghi so do DHT22 vao goi (chua phat)
 void ble_advertising_set_aht20(bool valid, int16_t temperature_tenths, uint16_t humidity_tenths); //Ghi so do AHT20 vao goi (chua phat)
 void ble_advertising_commit(void); //Tang bo dem va nap goi moi vao stack, goi 1 lan moi chu ky do
+sl_status_t ble_advertising_start_attack_test(bool forged); //Thu tan cong trong 3 chu ky do: forged = goi gia sai tag, nguoc lai phat lai goi cu
 sl_status_t ble_advertising_set_interval(uint32_t interval_milliseconds); //Doi chu ky quang ba
 uint32_t ble_advertising_get_interval(void); //Tra ve chu ky quang ba hien tai
 #endif

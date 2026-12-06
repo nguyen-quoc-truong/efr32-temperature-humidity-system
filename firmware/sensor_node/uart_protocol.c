@@ -120,6 +120,10 @@ static void parse_line(uart_command_t *command){ //Tach dong lenh trong line_buf
     command->type = UART_COMMAND_SET_DISPLAY;
   } else if ((strncmp(line_buffer, "SET BLE ", 8)==0) && parse_name(line_buffer + 8, advertising_mode_names, ADVERTISING_MODE_COUNT, &command->value)){ //8 = do dai "SET BLE "
     command->type = UART_COMMAND_SET_BLE;
+  } else if (strcmp(line_buffer, "TEST FORGED")==0){
+    command->type = UART_COMMAND_TEST_FORGED;
+  } else if (strcmp(line_buffer, "TEST REPLAY")==0){
+    command->type = UART_COMMAND_TEST_REPLAY;
   } else if (strcmp(line_buffer, "GET CONFIG")==0){
     command->type = UART_COMMAND_GET_CONFIG;
   } else if (strcmp(line_buffer, "RESET CONFIG")==0){
