@@ -50,6 +50,7 @@
 #include "em_gpio.h"
 
 #include "my_model_def.h"
+#include "secure_receiver.h" //Giai ma va chong phat lai goi quang ba cua sensor node
 
 #include "app_button_press.h"
 #include "sl_simple_button.h"
@@ -125,7 +126,7 @@ static my_model_t my_model = {
   .model_id = MY_VENDOR_CLIENT_ID,
   .publish = 1,
   .opcodes_len = NUMBER_OF_OPCODES,
-  .opcodes_data = {sensor_status, student_id_status, uptime_status, led_status}
+  .opcodes_data = {sensor_status, student_id_status, uptime_status, led_status, secure_sensor_status, ping_request, ping_response}
 };
 #define STUDENT_COUNT 4
 static const uint32_t student_ids[STUDENT_COUNT]={0x20200359, 0x21200270, 0x22200172, 0x22200112};
@@ -145,6 +146,8 @@ static void send_student_ids(void);
 static void send_uptime(void);
 static void send_led_state(void);
 static void led_timer_callback(app_timer_t *handle, void *data);
+static bool mesh_ready = false; //Da duoc cap phat va cau hinh, moi publish vao mesh duoc
+static void handle_advertisement_report(sl_bt_evt_scanner_legacy_advertisement_report_t *report); //Xu ly 1 goi quang ba BLE quet duoc
 void app_button_press_select_period_update_cb(uint8_t button, uint8_t duration);
 
 /**************************************************************************//**
@@ -158,6 +161,11 @@ SL_WEAK void app_init(void)
   sl_led_turn_off(&sl_led_led0);
   sl_led_turn_off(&sl_led_led1);
   app_timer_start(&led_timer, LED_PERIOD_MS, led_timer_callback, NULL, true);
+  if (secure_receiver_init()){ //Nap khoa AES va kiem tra bang vector mau
+    app_log("Crypto self test passed\r\n");
+  } else {
+    app_log("Crypto self test FAILED\r\n");
+  } //Het kiem tra ma hoa
 }
 
 /**************************************************************************//**
@@ -246,7 +254,9 @@ void sl_bt_on_event(struct sl_bt_msg *evt)
       }
       break;
     }
-
+    case sl_bt_evt_scanner_legacy_advertisement_report_id: //Goi quang ba BLE quet duoc, stack mesh luon quet nen ung dung nhan duoc
+      handle_advertisement_report(&evt->data.evt_scanner_legacy_advertisement_report);
+      break;
     // -------------------------------
     // Default event handler.
     default:
@@ -329,7 +339,13 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
               evt->data.evt_node_model_config_changed.model_id,
               evt->data.evt_node_model_config_changed.vendor_id);
       break;
-
+    case sl_btmesh_evt_vendor_model_receive_id: { //Server gui xuong (Client subscribe 0xC001)
+      sl_btmesh_evt_vendor_model_receive_t *receive_event = &evt->data.evt_vendor_model_receive; //Du lieu nhan duoc
+      if ((receive_event->opcode==ping_request) && (receive_event->payload.len==2)){ //Lenh ping 2 byte
+        send_vendor_message(ping_response, 2, receive_event->payload.data); //Tra lai ngay de server tinh thoi gian khu hoi
+      } //Het kiem tra ping
+      break;
+    }
     // -------------------------------
     // Default event handler.
     default:
@@ -607,7 +623,7 @@ static void initialize_client_settings(void)
       }
     }
 
-
+  mesh_ready = true; //Tu day goi hop le duoc chuyen vao mesh
   app_log("Client initialization complete\r\n");
   lcd_print("PB0: Public data", 3);
   lcd_print("PB1: Set period", 4);
@@ -675,3 +691,57 @@ static void led_timer_callback(app_timer_t *handle, void *data){
     sl_led_turn_off(&sl_led_led1);
   }
 }
+
+static void format_tenths(char *buffer, size_t size, int32_t value){ //Doi so nhan 10 thanh chuoi, vi du -53 thanh "-5.3"
+  const char *sign = ""; //Dau, mac dinh khong co
+
+  if (value<0){ //So am
+    sign = "-";
+    value = -value;
+  } //Het kiem tra so am
+  snprintf(buffer, size, "%s%ld.%ld", sign, (long)(value/10), (long)(value%10));
+} //Het ham format_tenths
+
+static void handle_advertisement_report(sl_bt_evt_scanner_legacy_advertisement_report_t *report){
+  uint8_t packed[SENSOR_PACKET_PACKED_LENGTH]; //So do da nen sau khi giai ma
+  uint8_t payload[SECURE_SENSOR_PAYLOAD_LENGTH]; //Goi gui vao mesh
+  uint32_t counter; //Bo dem cua sensor node
+  sensor_readings_t readings; //So do giai nen de in log
+  const secure_receiver_statistics_t *statistics = secure_receiver_get_statistics(); //Thong ke goi
+  char temperature_text[8]; //Vi du "-40.0"
+  char humidity_text[8]; //Vi du "100.0"
+
+  switch (secure_receiver_process(report->address.addr, report->data.data, report->data.len, packed, &counter)){ //Tim, giai ma, kiem tra
+    case SECURE_RECEIVER_ACCEPTED: //Goi hop le, xu ly tiep ben duoi
+      break;
+    case SECURE_RECEIVER_REPLAY: //Goi that nhung cu
+      app_log("REPLAY blocked: counter %lu (total %lu)\r\n", (unsigned long)counter, (unsigned long)statistics->replay_count);
+      return;
+    case SECURE_RECEIVER_FORGED: //Sai tag
+      app_log("FORGED packet blocked (total %lu)\r\n", (unsigned long)statistics->forged_count);
+      return;
+    default: //Thiet bi khac hoac goi trung: bo qua im lang
+      return;
+  } //Het switch ket qua
+  app_log("Sensor packet %lu accepted, RSSI %d dBm\r\n", (unsigned long)counter, report->rssi);
+  if (sensor_packet_unpack(packed, &readings)){ //Giai nen de in log kiem tra
+    if (readings.dht22_valid){
+      format_tenths(temperature_text, sizeof(temperature_text), readings.dht22_temperature_tenths);
+      format_tenths(humidity_text, sizeof(humidity_text), readings.dht22_humidity_tenths);
+      app_log("  DHT22 %s C, %s %%\r\n", temperature_text, humidity_text);
+    } //Het kiem tra DHT22
+    if (readings.aht20_valid){
+      format_tenths(temperature_text, sizeof(temperature_text), readings.aht20_temperature_tenths);
+      format_tenths(humidity_text, sizeof(humidity_text), readings.aht20_humidity_tenths);
+      app_log("  AHT20 %s C, %s %%\r\n", temperature_text, humidity_text);
+    } //Het kiem tra AHT20
+  } //Het kiem tra giai nen
+  if (!mesh_ready){ //Chua cap phat thi chua co khoa mesh va dia chi publish
+    app_log("  Not provisioned, packet not forwarded\r\n");
+    return;
+  } //Het kiem tra mesh
+  memcpy(payload, packed, SENSOR_PACKET_PACKED_LENGTH); //Byte 0-5: so do nen (mesh tu ma hoa bang appkey)
+  payload[6] = (uint8_t)(counter&0xFF); //Byte 6-7: 2 byte thap bo dem, server dung de tinh ti le mat goi
+  payload[7] = (uint8_t)((counter>>8)&0xFF);
+  send_vendor_message(secure_sensor_status, sizeof(payload), payload); //Publish len 0xC002, server subscribe
+} //Het ham handle_advertisement_report
