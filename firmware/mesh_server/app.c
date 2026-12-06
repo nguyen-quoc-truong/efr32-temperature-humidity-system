@@ -50,6 +50,7 @@
 #include "em_rtcc.h"
 
 #include "my_model_def.h"
+#include "mesh_gateway.h" //Nhan so do qua mesh, dem mat goi, do do tre, gui len PC
 
 #include "app_button_press.h"
 #include "sl_simple_button.h"
@@ -85,7 +86,7 @@ my_model_t my_model = {
   .model_id = MY_VENDOR_SERVER_ID,
   .publish = 1,
   .opcodes_len = NUMBER_OF_OPCODES,
-  .opcodes_data = {sensor_status, student_id_status, uptime_status, led_status}
+  .opcodes_data = {sensor_status, student_id_status, uptime_status, led_status, secure_sensor_status, ping_request, ping_response}
 };
 static uint8_t cache_data[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 static uint16_t my_address = 0;
@@ -95,6 +96,9 @@ uint8_t store_state = 0;
 static void factory_reset(void);
 static void delay_reset_ms(uint32_t ms);
 static void initialize_server_settings(void);
+static void send_vendor_message(uint8_t opcode, uint8_t length, const uint8_t *data); //Publish 1 ban tin vendor len dia chi da cau hinh (0xC001)
+static void ping_timer_callback(app_timer_t *handle, void *data); //Moi 10 s ping client va bao thong ke
+static app_timer_t ping_timer; //Timer ping
 
 /**************************************************************************//**
  * Application Init.
@@ -104,6 +108,7 @@ SL_WEAK void app_init(void)
   app_log("=================\r\n");
   app_log("Server Device\r\n");
   app_button_press_enable();
+  mesh_gateway_init(); //Xoa thong ke, gui $STATUS,MESH SERVER STARTED
 }
 
 /**************************************************************************//**
@@ -198,7 +203,7 @@ void sl_bt_on_event(struct sl_bt_msg *evt)
 void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
 {
   sl_status_t sc;
-  switch (SL_BT_MSG_ID(evt->header)) {
+  switch (SL_BT_MSG_ID(evt->header)){
     case sl_btmesh_evt_node_initialized_id:
       app_log("Node initialized ...\r\n");
       sc = sl_btmesh_vendor_model_init(my_model.elem_index,
@@ -269,8 +274,11 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
 
     // -------------------------------
     // Handle vendor model messages
-    case sl_btmesh_evt_vendor_model_receive_id: {
+    case sl_btmesh_evt_vendor_model_receive_id:{
       sl_btmesh_evt_vendor_model_receive_t *rx_evt = (sl_btmesh_evt_vendor_model_receive_t *)&evt->data;
+      if (mesh_gateway_handle_message(rx_evt->opcode, rx_evt->payload.data, rx_evt->payload.len, rx_evt->nonrelayed)){ //Ban tin Cau 3: so do hoac tra loi ping
+        break; //Da xu ly, khong chay code Lab 6 ben duoi (tranh in log dai lam roi ung dung PC)
+      } //Het kiem tra ban tin Cau 3
         // Check if payload is duplicate
         bool is_duplicate = true;
         if (rx_evt->payload.len == 8) {
@@ -405,23 +413,20 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
 }
 
 /// Reset
-static void factory_reset(void)
-{
+static void factory_reset(void){
   app_log("factory reset\r\n");
   sl_btmesh_node_reset();
   delay_reset_ms(100);
 }
 
-static void app_reset_timer_cb(app_timer_t *handle, void *data)
-{
+static void app_reset_timer_cb(app_timer_t *handle, void *data){
   (void)handle;
   (void)data;
   sl_bt_system_reboot();
 }
 
 static app_timer_t app_reset_timer;
-static void delay_reset_ms(uint32_t ms)
-{
+static void delay_reset_ms(uint32_t ms){
   if(ms < 10) {
       ms = 10;
   }
@@ -436,8 +441,7 @@ static void delay_reset_ms(uint32_t ms)
  * Initialize server settings for the node.
  * This function is called both for newly provisioned nodes and already provisioned nodes.
  *****************************************************************************/
-static void initialize_server_settings(void)
-{
+static void initialize_server_settings(void){
   sl_status_t sc;
   
   app_log("Setting up server functionality...\r\n");
@@ -468,5 +472,30 @@ static void initialize_server_settings(void)
     }
   }
 
+  app_timer_start(&ping_timer, MESH_GATEWAY_PING_PERIOD_MILLISECONDS, ping_timer_callback, NULL, true); //Chi ping khi da duoc cap phat
   app_log("Server initialization complete\r\n");
 }
+
+static void send_vendor_message(uint8_t opcode, uint8_t length, const uint8_t *data){
+  sl_status_t status; //Ket qua goi ham mesh
+
+  status = sl_btmesh_vendor_model_set_publication(my_model.elem_index, my_model.vendor_id, my_model.model_id, opcode, 1, length, data); //Nap noi dung can publish
+  if (status!=SL_STATUS_OK){
+    app_log("Set publication error: 0x%04lX\r\n", status);
+    return;
+  } //Het kiem tra nap noi dung
+  status = sl_btmesh_vendor_model_publish(my_model.elem_index, my_model.vendor_id, my_model.model_id); //Gui len dia chi publish provisioner da cau hinh (0xC001)
+  if (status!=SL_STATUS_OK){
+    app_log("Publish error: 0x%04lX\r\n", status);
+  } //Het kiem tra publish
+} //Het ham send_vendor_message
+
+static void ping_timer_callback(app_timer_t *handle, void *data){
+  uint8_t payload[MESH_GATEWAY_PING_LENGTH]; //So thu tu ping
+
+  (void)handle; //Khong dung
+  (void)data; //Khong dung
+  mesh_gateway_prepare_ping(payload); //Tao so thu tu moi, bat dau do thoi gian
+  send_vendor_message(ping_request, sizeof(payload), payload); //Client subscribe 0xC001 se tra loi ngay
+  mesh_gateway_send_statistics(); //Gui $MESH,... len PC moi 10 s
+} //Het ham ping_timer_callback

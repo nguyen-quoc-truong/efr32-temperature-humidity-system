@@ -42,12 +42,16 @@
 
 #define MY_VENDOR_SERVER_ID             0x1111
 
-#define NUMBER_OF_OPCODES               4
+#define NUMBER_OF_OPCODES               7
 
 #define sensor_status                   0x1
 #define student_id_status 0x2 //list of student IDs
 #define uptime_status 0x3 //uptime in seconds (Button 0)
 #define led_status  0x4 //2-bit LED state (Button 1)
+#define secure_sensor_status 0x5 //Client -> Server: 6 byte so do nen + 2 byte thap bo dem sensor node
+#define ping_request 0x6 //Server -> Client: 2 byte so thu tu, dung de do do tre mesh
+#define ping_response 0x7 //Client -> Server: tra lai nguyen 2 byte so thu tu
+#define SECURE_SENSOR_PAYLOAD_LENGTH 8 //8 byte vua 1 goi mesh khong phan doan (vendor opcode 3 byte)
 
 typedef struct {
   uint16_t elem_index;
