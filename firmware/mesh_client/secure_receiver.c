@@ -1,4 +1,5 @@
 #include <string.h> //Ham memcpy, memcmp, memset
+#include "nvm3_default.h" //Luu bo dem goi hop le gan nhat vao flash
 #include "secure_receiver.h"
 
 #define AD_TYPE_MANUFACTURER_DATA 0xFF //Loai AD structure chua du lieu nha san xuat
@@ -10,11 +11,42 @@
 #define COUNTER_OFFSET 3 //Vi tri byte thap bo dem tinh tu byte dau cua company
 #define CIPHERTEXT_OFFSET 7 //Vi tri ban ma tinh tu byte dau cua company
 #define CIPHERTEXT_LENGTH (SENSOR_PACKET_PACKED_LENGTH + ADVERTISING_CRYPTO_TAG_LENGTH) //6 byte ban ma + 4 byte tag
+#define REPLAY_STATE_KEY 0x01002 //Khoa NVM3 luu dia chi va bo dem goi hop le gan nhat (vung khoa cua ung dung, khong trung stack)
+#define REPLAY_STATE_SAVE_INTERVAL 10 //Cu 10 goi hop le moi ghi flash 1 lan, giam mon flash
+
+typedef struct{
+  uint8_t address[ADVERTISING_CRYPTO_ADDRESS_LENGTH]; //Dia chi sensor node
+  uint32_t counter; //Bo dem goi hop le da luu
+} replay_state_t; //Trang thai chong phat lai luu trong flash
 
 static uint8_t last_address[ADVERTISING_CRYPTO_ADDRESS_LENGTH]; //Dia chi sensor node cua goi hop le gan nhat
 static uint32_t last_counter = 0; //Bo dem cua goi hop le gan nhat
 static bool has_last_counter = false; //Da nhan goi hop le nao chua
 static secure_receiver_statistics_t statistics; //Thong ke goi
+static uint32_t saved_counter = 0; //Bo dem da ghi vao flash lan gan nhat
+
+static void save_replay_state(void){ //Ghi dia chi va bo dem hien tai vao flash
+  replay_state_t state; //Du lieu se ghi
+
+  memset(&state, 0, sizeof(state)); //Xoa ca byte dem trong struct
+  memcpy(state.address, last_address, sizeof(state.address));
+  state.counter = last_counter;
+  if (nvm3_writeData(nvm3_defaultHandle, REPLAY_STATE_KEY, &state, sizeof(state))==ECODE_NVM3_OK){ //Ghi thanh cong
+    saved_counter = last_counter; //Moc cho lan ghi tiep theo
+  } //Het kiem tra ghi
+} //Het ham save_replay_state
+
+static void load_replay_state(void){ //Doc trang thai da luu, giu chong phat lai ca khi client khoi dong lai
+  replay_state_t state; //Du lieu doc duoc
+
+  if (nvm3_readData(nvm3_defaultHandle, REPLAY_STATE_KEY, &state, sizeof(state))!=ECODE_NVM3_OK){ //Lan dau chay hoac vua factory reset
+    return;
+  } //Het kiem tra doc
+  memcpy(last_address, state.address, sizeof(last_address));
+  last_counter = state.counter; //Goi co bo dem nho hon hoac bang gia tri nay bi coi la phat lai
+  saved_counter = state.counter;
+  has_last_counter = true;
+} //Het ham load_replay_state
 
 static const uint8_t *find_secure_data(const uint8_t *data, uint8_t length){ //Duyet cac AD structure, tra ve con tro toi byte company cua goi ma hoa hoac NULL
   uint8_t index = 0; //Vi tri AD structure dang xet
@@ -39,6 +71,7 @@ static const uint8_t *find_secure_data(const uint8_t *data, uint8_t length){ //D
 bool secure_receiver_init(void){
   memset(&statistics, 0, sizeof(statistics)); //Xoa thong ke
   has_last_counter = false; //Chua nhan goi nao
+  load_replay_state(); //Khoi phuc bo dem tu flash neu co
   if (advertising_crypto_init()!=SL_STATUS_OK){ //Nap khoa AES vao PSA
     return false;
   } //Het kiem tra nap khoa
@@ -73,9 +106,17 @@ secure_receiver_result_t secure_receiver_process(const uint8_t address[ADVERTISI
   memcpy(last_address, address, ADVERTISING_CRYPTO_ADDRESS_LENGTH); //Nho sensor node va bo dem moi nhat
   last_counter = *counter;
   has_last_counter = true;
+  if ((!same_sensor) || ((last_counter - saved_counter)>=REPLAY_STATE_SAVE_INTERVAL)){ //Sensor moi hoac da du 10 goi tu lan ghi truoc
+    save_replay_state(); //Ghi flash
+  } //Het kiem tra ghi flash
   statistics.accepted_count++;
   return SECURE_RECEIVER_ACCEPTED;
 } //Het ham secure_receiver_process
+
+void secure_receiver_clear_saved_state(void){
+  nvm3_deleteObject(nvm3_defaultHandle, REPLAY_STATE_KEY); //Xoa trang thai trong flash, goi khi factory reset
+  has_last_counter = false; //Goi hop le tiep theo duoc nhan lam moc moi
+} //Het ham secure_receiver_clear_saved_state
 
 const secure_receiver_statistics_t *secure_receiver_get_statistics(void){
   return &statistics;

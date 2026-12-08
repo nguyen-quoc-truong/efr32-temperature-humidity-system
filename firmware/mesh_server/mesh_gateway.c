@@ -16,6 +16,8 @@ static uint32_t last_sequence = 0; //Bo dem 32 bit da mo rong tu 16 bit cua goi 
 static uint16_t ping_sequence = 0; //So thu tu lan ping gan nhat
 static bool ping_pending = false; //Dang cho client tra loi ping
 static uint64_t ping_sent_tick = 0; //Thoi diem gui ping, tinh bang tick sleeptimer
+static sensor_readings_t latest_readings; //So do moi nhat nhan qua mesh, de hien len LCD
+static bool has_readings = false; //Da nhan so do nao chua
 
 static uint8_t calculate_checksum(const char *text, size_t length){ //XOR tat ca ky tu noi dung, giong sensor node va ung dung PC
   uint8_t checksum = 0; //Gia tri khoi dau
@@ -106,6 +108,8 @@ static void handle_sensor_message(const uint8_t *data, uint8_t length, uint8_t n
     return;
   } //Het kiem tra bo dem
   statistics.received_count++;
+  latest_readings = readings; //Luu de app.c hien len LCD
+  has_readings = true;
   if (nonrelayed==0){ //Goi da duoc it nhat 1 node chuyen tiep
     statistics.relayed_count++;
   } //Het kiem tra relay
@@ -139,6 +143,7 @@ void mesh_gateway_init(void){
   memset(&statistics, 0, sizeof(statistics)); //Xoa thong ke
   has_sequence = false;
   ping_pending = false;
+  has_readings = false;
   send_frame("STATUS,MESH SERVER STARTED"); //Ung dung PC hien o thanh trang thai
 } //Het ham mesh_gateway_init
 
@@ -163,14 +168,27 @@ void mesh_gateway_prepare_ping(uint8_t payload[MESH_GATEWAY_PING_LENGTH]){
   statistics.ping_sent_count++;
 } //Het ham mesh_gateway_prepare_ping
 
-void mesh_gateway_send_statistics(void){
+uint32_t mesh_gateway_get_loss_tenths(void){
   uint32_t expected = statistics.received_count + statistics.lost_count; //Tong so goi le ra phai nhan
-  uint32_t loss_tenths = 0; //Ti le mat goi nhan 10, vi du 25 la 2.5 %
+
+  if (expected==0){ //Chua nhan goi nao
+    return 0;
+  } //Het kiem tra chia 0
+  return statistics.lost_count*1000/expected; //Ti le mat goi nhan 10, tinh bang so nguyen
+} //Het ham mesh_gateway_get_loss_tenths
+
+bool mesh_gateway_get_latest_readings(sensor_readings_t *readings){
+  if (!has_readings){ //Chua co so do
+    return false;
+  } //Het kiem tra
+  *readings = latest_readings;
+  return true;
+} //Het ham mesh_gateway_get_latest_readings
+
+void mesh_gateway_send_statistics(void){
+  uint32_t loss_tenths = mesh_gateway_get_loss_tenths(); //Ti le mat goi nhan 10, vi du 25 la 2.5 %
   uint32_t average_round_trip = 0; //Thoi gian khu hoi trung binh
 
-  if (expected>0){
-    loss_tenths = statistics.lost_count*1000/expected; //Tinh bang so nguyen, khong can float
-  } //Het kiem tra chia 0
   if (statistics.ping_received_count>0){
     average_round_trip = statistics.total_round_trip_milliseconds/statistics.ping_received_count;
   } //Het kiem tra chia 0

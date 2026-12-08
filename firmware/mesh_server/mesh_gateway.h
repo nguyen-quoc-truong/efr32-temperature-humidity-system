@@ -2,6 +2,7 @@
 #define MESH_GATEWAY_H
 #include <stdbool.h> //Kieu bool
 #include <stdint.h> //Kieu uint8_t, uint16_t, uint32_t
+#include "sensor_packet.h" //Kieu sensor_readings_t
 #define MESH_GATEWAY_PING_PERIOD_MILLISECONDS 10000 //Moi 10 s ping client 1 lan va bao thong ke len PC
 #define MESH_GATEWAY_PING_LENGTH 2 //Ping mang 2 byte so thu tu
 typedef struct{
@@ -20,5 +21,7 @@ void mesh_gateway_init(void); //Xoa thong ke, bao PC server da khoi dong
 bool mesh_gateway_handle_message(uint8_t opcode, const uint8_t *data, uint8_t length, uint8_t nonrelayed); //Xu ly ban tin cua Cau 3, tra ve true neu da xu ly
 void mesh_gateway_prepare_ping(uint8_t payload[MESH_GATEWAY_PING_LENGTH]); //Tao goi ping moi va bat dau do thoi gian
 void mesh_gateway_send_statistics(void); //Gui dong $MESH,... len PC
+uint32_t mesh_gateway_get_loss_tenths(void); //Ti le mat goi nhan 10, vi du 24 la 2.4 %
+bool mesh_gateway_get_latest_readings(sensor_readings_t *readings); //So do moi nhat, false neu chua nhan goi nao
 const mesh_gateway_statistics_t *mesh_gateway_get_statistics(void); //Tra ve thong ke hien tai
 #endif
