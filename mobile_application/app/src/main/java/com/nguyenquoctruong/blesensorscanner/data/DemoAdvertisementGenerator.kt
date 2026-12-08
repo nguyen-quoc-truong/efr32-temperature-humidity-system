@@ -3,6 +3,7 @@ package com.nguyenquoctruong.blesensorscanner.data //Goi chua mo hinh du lieu
 import kotlin.random.Random //Bo sinh so ngau nhien cua Kotlin
 
 private val SENSOR_NODE_NAME_BYTES = "Sensor Node".toByteArray(Charsets.US_ASCII) //Ten firmware dat trong goi, 11 ky tu
+private val ENCRYPTED_NAME_BYTES = "SensorS".toByteArray(Charsets.US_ASCII) //Ten firmware dat trong goi ma hoa, 7 ky tu
 const val ADVERTISING_PACKET_LENGTH = 31 //Goi quang ba moi dai 31 byte, bang gioi han legacy advertising
 
 fun buildAdvertisingPacket( //Tao goi 31 byte giong het firmware ble_advertising.c
@@ -32,6 +33,29 @@ fun buildAdvertisingPacket( //Tao goi 31 byte giong het firmware ble_advertising
     return packet //Tra ve goi hoan chinh
 } //Het ham buildAdvertisingPacket
 
+fun buildEncryptedAdvertisingPacket( //Tao goi ma hoa 31 byte dung dinh dang secure_data cua firmware
+    counter: Long, //Bo dem 32 bit khong dau
+    ciphertext: ByteArray, //6 byte ban ma
+    tag: ByteArray //4 byte tag xac thuc
+): ByteArray{ //Bat dau than ham buildEncryptedAdvertisingPacket
+    val packet = ByteArray(ADVERTISING_PACKET_LENGTH) //Goi quang ba 31 byte
+    packet[0] = 0x02 //Flags: dai 2
+    packet[1] = AD_TYPE_FLAGS.toByte() //Flags: loai 0x01
+    packet[2] = 0x06 //Flags: LE General Discoverable, khong ho tro BR/EDR
+    packet[3] = 0x08 //Ten: dai 8 = 1 byte loai + 7 ky tu
+    packet[4] = AD_TYPE_COMPLETE_LOCAL_NAME.toByte() //Ten: loai 0x09
+    ENCRYPTED_NAME_BYTES.copyInto(packet, destinationOffset = 5) //Chep 7 ky tu ten vao byte 5..11
+    packet[12] = 0x12 //Manufacturer data: dai 18
+    packet[13] = AD_TYPE_MANUFACTURER_SPECIFIC_DATA.toByte() //Manufacturer data: loai 0xFF
+    putUInt16LittleEndian(packet, 14, SensorAdvertisementParser.COMPANY_IDENTIFIER) //Ma cong ty 0xFFFF
+    packet[16] = (SensorAdvertisementParser.ENCRYPTED_FLAG or SensorAdvertisementParser.ENCRYPTED_FORMAT_VERSION).toByte() //Header 0x81
+    putUInt16LittleEndian(packet, 17, (counter and 0xFFFF).toInt()) //16 bit thap cua bo dem
+    putUInt16LittleEndian(packet, 19, ((counter shr 16) and 0xFFFF).toInt()) //16 bit cao cua bo dem
+    ciphertext.copyInto(packet, destinationOffset = 21) //6 byte ban ma vao byte 21..26
+    tag.copyInto(packet, destinationOffset = 27) //4 byte tag vao byte 27..30
+    return packet //Tra ve goi hoan chinh
+} //Het ham buildEncryptedAdvertisingPacket
+
 private fun putUInt16LittleEndian(packet: ByteArray, index: Int, value: Int){ //Ghi so 16 bit vao goi, byte thap truoc giong put_uint16 cua firmware
     packet[index] = (value and 0xFF).toByte() //Byte thap
     packet[index + 1] = ((value shr 8) and 0xFF).toByte() //Byte cao
@@ -59,6 +83,7 @@ class DemoAdvertisementGenerator(private val random: Random = Random.Default){ /
     private var aht20TemperatureTenths = 272 //Nhiet do AHT20, giu gia tri cu khi mat cam bien giong firmware
     private var aht20HumidityTenths = 632 //Do am AHT20, giu gia tri cu khi mat cam bien giong firmware
     private var aht20OfflineMeasurements = 0 //So lan do con lai ma AHT20 dang mat ket noi
+    private var encryptedCounter = 0L //Bo dem 32 bit cua goi ma hoa, doc lap voi bo dem goi thuong
     private var statusFlags = SensorAdvertisementParser.FLAG_DHT22_VALID or SensorAdvertisementParser.FLAG_AHT20_VALID //Ca 2 cam bien hop le luc dau
 
     fun nextPacket(): DemoPacket{ //Tao goi tiep theo, goi moi 1 s
@@ -66,10 +91,20 @@ class DemoAdvertisementGenerator(private val random: Random = Random.Default){ /
             measure() //Cap nhat gia tri va bo dem
         } //Het if den luc do
         tickCount += 1 //Dem so lan phat
-        val rssi = random.nextInt(-80, -49) //RSSI ngau nhien -80..-50 dBm, chan tren khong tinh
         val bytes = buildAdvertisingPacket(statusFlags, dht22TemperatureTenths, dht22HumidityTenths, aht20TemperatureTenths, aht20HumidityTenths, counter) //Dua qua cung dinh dang goi that
-        return DemoPacket(bytes, rssi) //Tra ve goi gia
+        return DemoPacket(bytes, nextRssi()) //Tra ve goi gia
     } //Het ham nextPacket
+
+    fun nextEncryptedPacket(): DemoPacket{ //Tao goi ma hoa gia tiep theo, goi moi 1 s
+        encryptedCounter += 1 //Tang moi giay, khong bao gio lap lai
+        val ciphertext = random.nextBytes(SensorAdvertisementParser.CIPHERTEXT_LENGTH) //Ban ma that trong nhu so ngau nhien
+        val tag = random.nextBytes(SensorAdvertisementParser.TAG_LENGTH) //Tag gia, dien thoai khong kiem tra duoc
+        return DemoPacket(buildEncryptedAdvertisingPacket(encryptedCounter, ciphertext, tag), nextRssi()) //Tra ve goi gia
+    } //Het ham nextEncryptedPacket
+
+    private fun nextRssi(): Int{ //RSSI gia cho moi goi
+        return random.nextInt(-80, -49) //Ngau nhien -80..-50 dBm, chan tren khong tinh
+    } //Het ham nextRssi
 
     private fun measure(){ //Gia lap 1 chu ky do cua ca 2 cam bien
         dht22TemperatureTenths = (dht22TemperatureTenths + random.nextInt(-3, 4)).coerceIn(250, 300) //Di bo ngau nhien trong 25..30 do C

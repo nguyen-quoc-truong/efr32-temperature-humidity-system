@@ -25,6 +25,7 @@
     <string name="scanning_description">Scanning</string> <!--Mo ta hieu ung radar cho trinh doc man hinh-->
     <string name="switch_only_sensor_node">Only Sensor Node</string> <!--Chip loc thiet bi-->
     <string name="switch_demo_mode">Demo mode</string> <!--Chip demo mode-->
+    <string name="switch_encrypted_demo">Encrypted demo</string> <!--Chip phat goi ma hoa trong demo mode-->
     <string name="device_count">Devices: %1$d</string> <!--So thiet bi dang thay-->
     <string name="empty_title_idle">No devices yet</string> <!--Tieu de khi danh sach rong va chua quet-->
     <string name="empty_title_scanning">Searching for devices…</string> <!--Tieu de khi dang quet ma chua thay gi-->
@@ -33,6 +34,11 @@
     <string name="unknown_device">Unknown</string> <!--Ten khi goi khong co ten-->
     <string name="unknown_device_long">Unknown device</string> <!--Ten tren card thiet bi khac khi khong co ten-->
     <string name="demo_device_name">Sensor Node (Demo)</string> <!--Ten thiet bi gia cua demo mode-->
+    <string name="demo_encrypted_device_name">SensorS (Demo)</string> <!--Ten thiet bi gia khi phat goi ma hoa-->
+    <string name="encrypted_packet_title">Encrypted packet</string> <!--Nhan goi ma hoa-->
+    <string name="encrypted_packet_subtitle">AES-CCM, decrypted by the mesh client</string> <!--Dong phu: board mesh client moi co khoa-->
+    <string name="unknown_packet_title">Unknown Sensor Node packet</string> <!--Nhan goi la cua Sensor Node-->
+    <string name="unknown_packet_message">Header 0x%1$02X, data length %2$d. This app does not know this packet format, so no readings are shown.</string> <!--Ly do khong hien so do cua goi la-->
     <string name="sensor_icon_description">Sensor node</string> <!--Mo ta icon Sensor Node-->
     <string name="bluetooth_icon_description">Bluetooth device</string> <!--Mo ta icon thiet bi BLE khac-->
     <string name="signal_description">Signal strength %1$d of 4</string> <!--Mo ta bieu tuong vach song-->
@@ -49,6 +55,7 @@
     <string name="unit_celsius">°C</string> <!--Don vi nhiet do-->
     <string name="unit_percent" formatted="false">%</string> <!--Don vi do am-->
     <string name="packet_last_seen">Packet #%1$d · Last seen %2$d s ago</string> <!--Bo dem goi va thoi gian lan cuoi thay-->
+    <string name="last_seen">Last seen %1$d s ago</string> <!--Thoi gian lan cuoi thay tren card goi ma hoa-->
     <string name="out_of_range">Out of range</string> <!--Qua 10 s khong thay goi-->
 
     <string name="message_scan_failed">Scan failed: %1$s (code %2$d)</string> <!--Loi tu onScanFailed-->
@@ -101,6 +108,13 @@
     <string name="humidity_difference_value">%1$+.1f %%</string> <!--Do lech do am co dau cong hoac tru-->
     <string name="sensor_status_ok">%1$s OK</string> <!--Nhan cam bien hop le-->
     <string name="sensor_status_missing">%1$s not available</string> <!--Nhan cam bien khong hop le-->
+    <string name="encrypted_new_packets_per_minute">New packets in the last minute</string> <!--So goi moi theo bo dem tang trong 1 phut-->
+    <string name="encrypted_highest_counter">Highest counter seen</string> <!--Bo dem lon nhat da thay-->
+    <string name="encrypted_last_packet_time">Last packet received</string> <!--Thoi diem nhan goi gan nhat-->
+    <string name="encrypted_last_packet_value">%1$s (%2$d s ago)</string> <!--Gio nhan goi kem so giay truoc day-->
+    <string name="counter_backwards_title">Counter went backwards</string> <!--Canh bao bo dem di lui-->
+    <string name="counter_backwards_message">A packet arrived with a counter lower than the highest counter seen. Latest lower counter: %1$d. Occurrences: %2$d. This is a sign of a replayed packet, or an earlier forged packet had a counter that was too high. The phone has no key, so only the mesh client can tell. Press Reset statistics to clear this warning.</string> <!--Giai thich canh bao bo dem di lui-->
+    <string name="ciphertext_title">Encrypted data</string> <!--Tieu de the ban ma va tag-->
     <string name="seconds_ago">%1$d s ago</string> <!--So giay truoc day-->
     <string name="loss_rate_value">%1$.2f %%</string> <!--Gia tri ti le mat goi-->
     <string name="interval_value">%1$d ms</string> <!--Gia tri khoang thoi gian-->
@@ -133,6 +147,15 @@
     <string name="ad_shortened_local_name">Shortened Local Name = \"%1$s\"</string> <!--Y nghia ten rut gon-->
     <string name="ad_tx_power_level">TX Power Level = %1$d dBm</string> <!--Y nghia cong suat phat-->
     <string name="ad_manufacturer_sensor">Manufacturer = Company 0x%1$04X, Status 0x%2$02X, Counter %3$d</string> <!--Y nghia du lieu cam bien, chi tiet tung truong nam trong bang ben duoi-->
+    <string name="ad_manufacturer_encrypted">Manufacturer = Company 0x%1$04X, encrypted packet, Counter %2$d</string> <!--Y nghia goi ma hoa-->
+    <string name="ad_manufacturer_unknown">Manufacturer = Company 0x%1$04X, unknown Sensor Node packet (header 0x%2$02X)</string> <!--Y nghia goi la-->
+    <string name="field_header">Header</string> <!--Truong header cua goi ma hoa-->
+    <string name="header_value">0x%1$02X (encrypted, version %2$d)</string> <!--Gia tri header kem giai thich-->
+    <string name="field_encrypted_counter">Counter</string> <!--Truong bo dem 32 bit-->
+    <string name="field_ciphertext">Ciphertext</string> <!--Truong ban ma-->
+    <string name="field_tag">Authentication tag</string> <!--Truong tag xac thuc-->
+    <string name="value_encrypted">Cannot be decrypted on the phone</string> <!--Dien thoai khong co khoa de giai ma-->
+    <string name="value_tag">Checked by the mesh client</string> <!--Tag do board mesh client kiem tra-->
     <string name="column_field">Field</string> <!--Cot ten truong trong manufacturer data-->
     <string name="column_bytes">Bytes</string> <!--Cot cac byte cua truong-->
     <string name="field_company">Company ID</string> <!--Truong ma cong ty-->

@@ -17,11 +17,18 @@ data class SensorHistoryPoint( //Mot diem lich su khi co goi du lieu moi
     val aht20TemperatureCelsius: Double?, //Nhiet do AHT20, null khi khong hop le
     val aht20HumidityPercent: Double?, //Do am AHT20, null khi khong hop le
     val counter: Int, //Bo dem chu ky do
-    val rssi: Int //RSSI luc nhan goi do
+    val rssi: Int, //RSSI luc nhan goi do
+    val afterInterruption: Boolean = false //Diem dau tien sau doan board phat goi ma hoa, do thi phai ngat duong truoc diem nay
 ){ //Bat dau than lop SensorHistoryPoint
     val primaryTemperatureCelsius: Double? //Nhiet do uu tien cho sparkline: DHT22, loi thi AHT20
         get() = dht22TemperatureCelsius ?: aht20TemperatureCelsius //Chon cam bien con hop le
 } //Het lop SensorHistoryPoint
+
+data class EncryptedHistoryPoint( //Mot diem lich su goi ma hoa, chi co bo dem vi khong giai ma duoc so do
+    val timeMillis: Long, //Thoi diem nhan goi
+    val counter: Long, //Bo dem 32 bit khong dau
+    val rssi: Int //RSSI luc nhan goi do
+) //Het lop EncryptedHistoryPoint
 
 data class RssiHistoryPoint( //Mot diem lich su RSSI, them moi lan nhan quang ba
     val timeMillis: Long, //Thoi diem nhan
@@ -84,7 +91,7 @@ data class DeviceState( //Trang thai 1 thiet bi trong danh sach
     val name: String?, //Ten thiet bi, null thi hien Unknown
     val rssi: Int, //RSSI moi nhat (dBm)
     val lastSeenMillis: Long, //Lan cuoi nhan quang ba
-    val latestAdvertisement: SensorAdvertisement?, //Du lieu cam bien moi nhat, null neu khong phai Sensor Node
+    val latestAdvertisement: SensorAdvertisement?, //Goi moi nhat cua Sensor Node (thuong, ma hoa hoac la), null neu khong phai Sensor Node
     val rawBytes: List<Byte>, //Goi quang ba moi nhat, dung List de data class so sanh theo noi dung
     val advertisementCount: Int, //So lan nhan quang ba tu luc bat dau thong ke
     val newPacketCount: Int, //So goi du lieu moi (bo dem doi gia tri)
@@ -95,10 +102,14 @@ data class DeviceState( //Trang thai 1 thiet bi trong danh sach
     val dht22Statistics: SensorStatistics, //Thong ke MIN MAX AVG cua DHT22
     val aht20Statistics: SensorStatistics, //Thong ke MIN MAX AVG cua AHT20
     val comparisonStatistics: ComparisonStatistics, //Thong ke do lech giua 2 cam bien
-    val statisticsStartMillis: Long //Moc bat dau thong ke
+    val statisticsStartMillis: Long, //Moc bat dau thong ke
+    val encryptedStatistics: EncryptedPacketStatistics = EncryptedPacketStatistics(), //Thong ke bo dem goi ma hoa, giu rieng voi goi thuong
+    val plainSequenceInterrupted: Boolean = false //Da nhan goi ma hoa hoac goi la ke tu diem so do gan nhat
 ){ //Bat dau than lop DeviceState
-    val isSensorNode: Boolean //Thiet bi co du lieu cam bien dung dinh dang
-        get() = latestAdvertisement!=null //Co giai ma duoc goi 0xFFFF
+    val isSensorNode: Boolean //Thiet bi phat goi cua Sensor Node (company 0xFFFF)
+        get() = latestAdvertisement!=null //Nhan dien duoc goi 0xFFFF, ke ca goi ma hoa
+    val plainAdvertisement: PlainSensorAdvertisement? //Goi moi nhat neu la goi thuong
+        get() = latestAdvertisement as? PlainSensorAdvertisement //Null khi board dang phat goi ma hoa
     val packetLossPercent: Double? //Ti le mat goi = lost / (new + lost) x 100
         get(){ //Tinh khi doc
             val total = newPacketCount + lostPacketCount //Tong so goi le ra phai nhan

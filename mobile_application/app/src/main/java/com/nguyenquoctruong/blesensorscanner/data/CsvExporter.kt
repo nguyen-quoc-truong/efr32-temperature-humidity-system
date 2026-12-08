@@ -11,7 +11,9 @@ import java.util.Locale //Locale.US de so thuc luon dung dau cham
 
 object CsvExporter{ //Xuat lich su cam bien ra file CSV va chia se
     private const val EXPORT_DIRECTORY = "exports" //Thu muc con trong cacheDir, khop voi file_paths.xml
-    const val CSV_HEADER = "time,status_flags,dht22_valid,dht22_temperature_celsius,dht22_humidity_percent,aht20_valid,aht20_temperature_celsius,aht20_humidity_percent,counter,rssi_dbm" //Dong tieu de cot, cam bien khong hop le de trong
+    const val CSV_HEADER = "time,status_flags,dht22_valid,dht22_temperature_celsius,dht22_humidity_percent,aht20_valid,aht20_temperature_celsius,aht20_humidity_percent,counter,rssi_dbm,packet_type,encrypted_counter" //Dong tieu de cot, cot moi them vao cuoi de cot cu giu nguyen vi tri
+    private const val PACKET_TYPE_PLAIN = "plain" //Gia tri cot packet_type cua goi thuong
+    private const val PACKET_TYPE_ENCRYPTED = "encrypted" //Gia tri cot packet_type cua goi ma hoa
     private val ROW_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS") //Thoi gian moi dong
     private val FILE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss") //Thoi gian trong ten file
 
@@ -30,30 +32,57 @@ object CsvExporter{ //Xuat lich su cam bien ra file CSV va chia se
         return if (value!=null){ "1" } else { "0" } //Doi sang 1 hoac 0
     } //Het ham formatValid
 
-    fun buildCsv(points: List<SensorHistoryPoint>): String{ //Tao noi dung CSV tu lich su
+    private fun buildPlainRow(point: SensorHistoryPoint): String{ //Dong cua goi thuong
+        return listOf( //Cac cot theo dung thu tu CSV_HEADER
+            formatTime(point.timeMillis, ROW_TIME_FORMATTER), //Cot time
+            point.statusFlags.toString(), //Cot status_flags: 0..3
+            formatValid(point.dht22TemperatureCelsius), //Cot dht22_valid
+            formatValue(point.dht22TemperatureCelsius), //Cot nhiet do DHT22
+            formatValue(point.dht22HumidityPercent), //Cot do am DHT22
+            formatValid(point.aht20TemperatureCelsius), //Cot aht20_valid
+            formatValue(point.aht20TemperatureCelsius), //Cot nhiet do AHT20
+            formatValue(point.aht20HumidityPercent), //Cot do am AHT20
+            point.counter.toString(), //Cot bo dem goi thuong
+            point.rssi.toString(), //Cot RSSI
+            PACKET_TYPE_PLAIN, //Cot packet_type
+            "" //Goi thuong khong co encrypted_counter
+        ).joinToString(",") //Ghep bang dau phay
+    } //Het ham buildPlainRow
+
+    private fun buildEncryptedRow(point: EncryptedHistoryPoint): String{ //Dong cua goi ma hoa: khong biet co trang thai va so do nen de trong
+        return listOf( //Cac cot theo dung thu tu CSV_HEADER
+            formatTime(point.timeMillis, ROW_TIME_FORMATTER), //Cot time
+            "", //Cot status_flags nam trong ban ma
+            "", //Cot dht22_valid nam trong ban ma
+            "", //Cot nhiet do DHT22 nam trong ban ma
+            "", //Cot do am DHT22 nam trong ban ma
+            "", //Cot aht20_valid nam trong ban ma
+            "", //Cot nhiet do AHT20 nam trong ban ma
+            "", //Cot do am AHT20 nam trong ban ma
+            "", //Cot bo dem 16 bit chi co trong goi thuong
+            point.rssi.toString(), //Cot RSSI
+            PACKET_TYPE_ENCRYPTED, //Cot packet_type
+            point.counter.toString() //Cot encrypted_counter
+        ).joinToString(",") //Ghep bang dau phay
+    } //Het ham buildEncryptedRow
+
+    fun buildCsv(points: List<SensorHistoryPoint>, encryptedPoints: List<EncryptedHistoryPoint> = emptyList()): String{ //Tao noi dung CSV, tron 2 loai goi theo thoi gian
+        val plainRows = points.map{ point -> point.timeMillis to buildPlainRow(point) } //Thoi gian va dong cua goi thuong
+        val encryptedRows = encryptedPoints.map{ point -> point.timeMillis to buildEncryptedRow(point) } //Thoi gian va dong cua goi ma hoa
         val builder = StringBuilder() //Bo ghep chuoi
         builder.append(CSV_HEADER).append('\n') //Dong tieu de
-        for (point in points){ //Moi diem 1 dong
-            builder.append(formatTime(point.timeMillis, ROW_TIME_FORMATTER)).append(',') //Cot time
-            builder.append(point.statusFlags).append(',') //Cot status_flags: 0..3
-            builder.append(formatValid(point.dht22TemperatureCelsius)).append(',') //Cot dht22_valid
-            builder.append(formatValue(point.dht22TemperatureCelsius)).append(',') //Cot nhiet do DHT22
-            builder.append(formatValue(point.dht22HumidityPercent)).append(',') //Cot do am DHT22
-            builder.append(formatValid(point.aht20TemperatureCelsius)).append(',') //Cot aht20_valid
-            builder.append(formatValue(point.aht20TemperatureCelsius)).append(',') //Cot nhiet do AHT20
-            builder.append(formatValue(point.aht20HumidityPercent)).append(',') //Cot do am AHT20
-            builder.append(point.counter).append(',') //Cot bo dem
-            builder.append(point.rssi).append('\n') //Cot RSSI, het dong
+        for (row in (plainRows + encryptedRows).sortedBy{ entry -> entry.first }){ //Moi goi 1 dong, cu truoc moi sau
+            builder.append(row.second).append('\n') //Ghi dong
         } //Het vong for
         return builder.toString() //Tra ve noi dung
     } //Het ham buildCsv
 
-    fun writeCsvFile(context: Context, points: List<SensorHistoryPoint>): File{ //Ghi file cacheDir/exports/sensor_node_<thoi gian>.csv, co the nem IOException
+    fun writeCsvFile(context: Context, points: List<SensorHistoryPoint>, encryptedPoints: List<EncryptedHistoryPoint>): File{ //Ghi file cacheDir/exports/sensor_node_<thoi gian>.csv, co the nem IOException
         val directory = File(context.cacheDir, EXPORT_DIRECTORY) //Thu muc xuat
         directory.mkdirs() //Tao thu muc neu chua co
         val fileName = "sensor_node_" + formatTime(System.currentTimeMillis(), FILE_TIME_FORMATTER) + ".csv" //Ten file theo thoi diem xuat
         val file = File(directory, fileName) //Doi tuong file
-        file.writeText(buildCsv(points), Charsets.UTF_8) //Ghi noi dung
+        file.writeText(buildCsv(points, encryptedPoints), Charsets.UTF_8) //Ghi noi dung
         return file //Tra ve file da ghi
     } //Het ham writeCsvFile
 

@@ -390,6 +390,13 @@ private fun LineChartPreview(){ //Ban xem truoc do thi 4 duong nhiet do va do am
     } //Het theme
 } //Het ham LineChartPreview
 
+fun sensorChartPoints(history: List<SensorHistoryPoint>, valueOf: (SensorHistoryPoint) -> Double?): List<ChartPoint>{ //Doi lich su thanh diem do thi, them diem null de ngat duong o doan board phat goi ma hoa
+    return history.flatMap{ point -> //Moi diem lich su thanh 1 hoac 2 diem do thi
+        val chartPoint = ChartPoint(point.timeMillis, valueOf(point)) //Diem that
+        if (point.afterInterruption){ listOf(ChartPoint(point.timeMillis, null), chartPoint) } else { listOf(chartPoint) } //Diem null dung truoc de ngat duong
+    } //Het flatMap
+} //Het ham sensorChartPoints
+
 @Composable //Ham giao dien
 fun sensorHistorySeries(history: List<SensorHistoryPoint>): List<ChartSeries>{ //Tao 4 duong: nhiet do va do am cua DHT22 (net lien) va AHT20 (net dut), cung mau theo dai luong
     val dht22Name = stringResource(R.string.sensor_dht22) //Ten DHT22
@@ -397,9 +404,9 @@ fun sensorHistorySeries(history: List<SensorHistoryPoint>): List<ChartSeries>{ /
     val temperatureFormat = stringResource(R.string.sensor_temperature_value) //Dinh dang tooltip nhiet do
     val humidityFormat = stringResource(R.string.sensor_humidity_value) //Dinh dang tooltip do am
     return listOf( //4 duong
-        ChartSeries(stringResource(R.string.legend_dht22_temperature), ChartTemperature, history.map{ point -> ChartPoint(point.timeMillis, point.dht22TemperatureCelsius) }, ChartAxis.LEFT, dashed = false){ value -> String.format(temperatureFormat, dht22Name, value) }, //Nhiet do DHT22 net lien
-        ChartSeries(stringResource(R.string.legend_aht20_temperature), ChartTemperature, history.map{ point -> ChartPoint(point.timeMillis, point.aht20TemperatureCelsius) }, ChartAxis.LEFT, dashed = true){ value -> String.format(temperatureFormat, aht20Name, value) }, //Nhiet do AHT20 net dut
-        ChartSeries(stringResource(R.string.legend_dht22_humidity), ChartHumidity, history.map{ point -> ChartPoint(point.timeMillis, point.dht22HumidityPercent) }, ChartAxis.RIGHT, dashed = false){ value -> String.format(humidityFormat, dht22Name, value) }, //Do am DHT22 net lien
-        ChartSeries(stringResource(R.string.legend_aht20_humidity), ChartHumidity, history.map{ point -> ChartPoint(point.timeMillis, point.aht20HumidityPercent) }, ChartAxis.RIGHT, dashed = true){ value -> String.format(humidityFormat, aht20Name, value) } //Do am AHT20 net dut
+        ChartSeries(stringResource(R.string.legend_dht22_temperature), ChartTemperature, sensorChartPoints(history){ point -> point.dht22TemperatureCelsius }, ChartAxis.LEFT, dashed = false){ value -> String.format(temperatureFormat, dht22Name, value) }, //Nhiet do DHT22 net lien
+        ChartSeries(stringResource(R.string.legend_aht20_temperature), ChartTemperature, sensorChartPoints(history){ point -> point.aht20TemperatureCelsius }, ChartAxis.LEFT, dashed = true){ value -> String.format(temperatureFormat, aht20Name, value) }, //Nhiet do AHT20 net dut
+        ChartSeries(stringResource(R.string.legend_dht22_humidity), ChartHumidity, sensorChartPoints(history){ point -> point.dht22HumidityPercent }, ChartAxis.RIGHT, dashed = false){ value -> String.format(humidityFormat, dht22Name, value) }, //Do am DHT22 net lien
+        ChartSeries(stringResource(R.string.legend_aht20_humidity), ChartHumidity, sensorChartPoints(history){ point -> point.aht20HumidityPercent }, ChartAxis.RIGHT, dashed = true){ value -> String.format(humidityFormat, aht20Name, value) } //Do am AHT20 net dut
     ) //Het listOf
 } //Het ham sensorHistorySeries

@@ -5,11 +5,15 @@ import androidx.compose.ui.tooling.preview.Preview //Chu thich xem truoc trong A
 import com.nguyenquoctruong.blesensorscanner.data.DeviceState //Trang thai thiet bi
 import com.nguyenquoctruong.blesensorscanner.data.RssiHistoryPoint //Diem lich su RSSI
 import com.nguyenquoctruong.blesensorscanner.data.ComparisonStatistics //Thong ke do lech 2 cam bien
-import com.nguyenquoctruong.blesensorscanner.data.SensorAdvertisement //Du lieu cam bien
+import com.nguyenquoctruong.blesensorscanner.data.EncryptedPacketStatistics //Thong ke goi ma hoa
+import com.nguyenquoctruong.blesensorscanner.data.EncryptedSensorAdvertisement //Goi ma hoa
+import com.nguyenquoctruong.blesensorscanner.data.PlainSensorAdvertisement //Goi thuong
 import com.nguyenquoctruong.blesensorscanner.data.SensorHistoryPoint //Diem lich su cam bien
 import com.nguyenquoctruong.blesensorscanner.data.SensorReading //So do 1 cam bien
 import com.nguyenquoctruong.blesensorscanner.data.SensorStatistics //Thong ke MIN MAX AVG
+import com.nguyenquoctruong.blesensorscanner.data.UnknownSensorAdvertisement //Goi la
 import com.nguyenquoctruong.blesensorscanner.data.buildAdvertisingPacket //Tao goi 31 byte mau
+import com.nguyenquoctruong.blesensorscanner.data.buildEncryptedAdvertisingPacket //Tao goi ma hoa mau
 import kotlin.math.cos //Ham cos tao du lieu mau
 import kotlin.math.sin //Ham sin tao du lieu mau
 
@@ -46,7 +50,7 @@ fun sampleRssiHistory(count: Int = 120): List<RssiHistoryPoint>{ //Lich su RSSI 
 fun sampleSensorDevice(lastSeenMillis: Long = PREVIEW_NOW_MILLIS - 2_000L, aht20Valid: Boolean = true): DeviceState{ //Sensor Node mau, co the tat AHT20 de xem truong hop mat cam bien
     val flags = if (aht20Valid){ 0x03 } else { 0x01 } //Co trang thai
     val aht20 = if (aht20Valid){ SensorReading(temperatureTenths = 260, humidityTenths = 617) } else { null } //AHT20 26.0 do C, 61.7 % hoac null
-    val advertisement = SensorAdvertisement(statusFlags = flags, dht22 = SensorReading(temperatureTenths = 263, humidityTenths = 605), aht20 = aht20, counter = 123) //DHT22 26.3 do C, 60.5 %, goi 123
+    val advertisement = PlainSensorAdvertisement(statusFlags = flags, dht22 = SensorReading(temperatureTenths = 263, humidityTenths = 605), aht20 = aht20, counter = 123) //DHT22 26.3 do C, 60.5 %, goi 123
     return DeviceState( //Trang thai mau
         address = "C4:4F:33:12:AB:9E", //MAC mau
         name = "Sensor Node", //Ten trong goi
@@ -66,6 +70,22 @@ fun sampleSensorDevice(lastSeenMillis: Long = PREVIEW_NOW_MILLIS - 2_000L, aht20
         statisticsStartMillis = PREVIEW_NOW_MILLIS - 250_000L //Bat dau thong ke 250 s truoc
     ) //Het DeviceState
 } //Het ham sampleSensorDevice
+
+fun sampleEncryptedDevice(counterWentBackwards: Boolean = false): DeviceState{ //Board mau dang phat goi ma hoa, co the kem canh bao bo dem di lui
+    val ciphertext = byteArrayOf(0x3A, 0x91.toByte(), 0x5C, 0x07, 0xE2.toByte(), 0x4B) //6 byte ban ma mau
+    val tag = byteArrayOf(0x19, 0xC8.toByte(), 0x6D, 0x2F) //4 byte tag mau
+    val packetTimes = (0 until 28).map{ index -> PREVIEW_NOW_MILLIS - index*2_000L }.reversed() //28 goi moi trong 1 phut gan nhat
+    return sampleSensorDevice().copy( //Giu MAC, RSSI va lich su so do nhu luc phat goi thuong
+        name = "SensorS", //Ten trong goi ma hoa
+        latestAdvertisement = EncryptedSensorAdvertisement(formatVersion = 1, counter = 2_048L, ciphertext = ciphertext, tag = tag), //Goi ma hoa, bo dem 2048
+        rawBytes = buildEncryptedAdvertisingPacket(2_048L, ciphertext, tag).toList(), //Goi 31 byte that
+        encryptedStatistics = EncryptedPacketStatistics(lastCounter = 2_048L, highestCounter = 2_048L, newPacketTimes = packetTimes, backwardsCount = if (counterWentBackwards){ 1 } else { 0 }, lastBackwardsCounter = if (counterWentBackwards){ 2_031L } else { null }) //Thong ke mau
+    ) //Het copy
+} //Het ham sampleEncryptedDevice
+
+fun sampleUnknownPacketDevice(): DeviceState{ //Board mau phat goi phien ban la
+    return sampleSensorDevice().copy(name = "SensorS", latestAdvertisement = UnknownSensorAdvertisement(header = 0x82, length = 15)) //Header 0x82 la phien ban 2
+} //Het ham sampleUnknownPacketDevice
 
 fun sampleOtherDevice(address: String, name: String?, rssi: Int, lastSeenMillis: Long = PREVIEW_NOW_MILLIS - 1_000L): DeviceState{ //Thiet bi BLE khac mau
     return DeviceState( //Trang thai mau
