@@ -96,9 +96,14 @@ import com.nguyenquoctruong.blesensorscanner.data.AD_TYPE_TX_POWER_LEVEL //Loai 
 import com.nguyenquoctruong.blesensorscanner.data.AdvertisingStructure //Mot AD structure
 import com.nguyenquoctruong.blesensorscanner.data.CsvExporter //Xuat CSV
 import com.nguyenquoctruong.blesensorscanner.data.DeviceState //Trang thai thiet bi
+import com.nguyenquoctruong.blesensorscanner.data.EncryptedSensorAdvertisement //Goi ma hoa
+import com.nguyenquoctruong.blesensorscanner.data.PlainSensorAdvertisement //Goi thuong
+import com.nguyenquoctruong.blesensorscanner.data.SensorAdvertisement //Kieu chung cua goi Sensor Node
 import com.nguyenquoctruong.blesensorscanner.data.SensorAdvertisementParser //Bo giai ma du lieu cam bien
 import com.nguyenquoctruong.blesensorscanner.data.SensorHistoryPoint //Diem lich su cam bien
 import com.nguyenquoctruong.blesensorscanner.data.SensorStatistics //Thong ke 1 cam bien
+import com.nguyenquoctruong.blesensorscanner.data.UnknownSensorAdvertisement //Goi la
+import com.nguyenquoctruong.blesensorscanner.data.manufacturerDataFromStructures //Lay du lieu nha san xuat tu structure
 import com.nguyenquoctruong.blesensorscanner.data.parseAdvertisingStructures //Tach AD structure
 import com.nguyenquoctruong.blesensorscanner.data.toHexString //Doi sang chuoi hex
 import com.nguyenquoctruong.blesensorscanner.data.trimAdvertisingPadding //Cat byte 0 dem o cuoi
@@ -151,6 +156,7 @@ fun DeviceDetailScreen( //Man hinh chi tiet 1 Sensor Node
     val device = devices.firstOrNull{ item -> item.address==address } //Thiet bi dang xem
     val sensorHistory = remember(device){ viewModel.sensorHistory(address) } //Lich su cam bien, lay lai khi thiet bi cap nhat
     val rssiHistory = remember(device){ viewModel.rssiHistory(address) } //Lich su RSSI, lay lai khi thiet bi cap nhat
+    val rssiPoints = remember(rssiHistory){ rssiHistory.map{ point -> point.timeMillis to point.rssi } } //Thoi gian va RSSI cho do thi
     val nowMillis = rememberNowMillis() //Dong ho moi giay cho o Last seen
     var showRawData by rememberSaveable{ mutableStateOf(false) } //Dang mo bottom sheet du lieu tho
     var selectedChart by rememberSaveable{ mutableIntStateOf(CHART_SENSOR) } //Do thi dang chon
@@ -161,12 +167,13 @@ fun DeviceDetailScreen( //Man hinh chi tiet 1 Sensor Node
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior() //Thanh tieu de doi mau khi cuon
 
     val exportCsv: () -> Unit = { //Xuat CSV va mo hop chia se
-        val history = viewModel.sensorHistory(address) //Lich su moi nhat
-        if (history.isEmpty()){ //Chua co du lieu
+        val history = viewModel.sensorHistory(address) //Lich su so do moi nhat
+        val encryptedHistory = viewModel.encryptedHistory(address) //Lich su goi ma hoa moi nhat
+        if ((history.isEmpty()) && (encryptedHistory.isEmpty())){ //Chua co du lieu
             coroutineScope.launch{ snackbarHostState.showSnackbar(exportEmptyMessage) } //Bao chua co du lieu
         } else { //Co du lieu
             try { //Ghi file co the loi
-                val file = CsvExporter.writeCsvFile(context, history) //Ghi file vao cacheDir/exports
+                val file = CsvExporter.writeCsvFile(context, history, encryptedHistory) //Ghi file vao cacheDir/exports
                 CsvExporter.shareFile(context, file, chooserTitle) //Mo hop chia se
                 performLightHaptic(view, success = true) //Rung xac nhan khi xuat thanh cong
                 coroutineScope.launch{ snackbarHostState.showSnackbar(exportReadyMessage) } //Bao thanh cong
@@ -210,21 +217,27 @@ fun DeviceDetailScreen( //Man hinh chi tiet 1 Sensor Node
                 IllustratedMessage(icon = Icons.Filled.ErrorOutline, iconDescription = stringResource(R.string.device_not_available), title = stringResource(R.string.device_not_available), message = stringResource(R.string.empty_list_hint), modifier = Modifier.padding(top = 48.dp)) //Thong bao
                 return@Column //Khong ve gi them
             } //Het if khong co thiet bi
-            GaugeRow(device = device) //2 gauge nhiet do va do am
-            StatisticGrid( //RSSI va bo dem hien tai
-                items = listOf( //2 o
-                    StatisticItem(Icons.Filled.SignalCellularAlt, stringResource(R.string.label_rssi), stringResource(R.string.rssi_value, device.rssi), rssiColor(device.rssi)), //RSSI to mau theo muc
-                    StatisticItem(Icons.Filled.Tag, stringResource(R.string.label_counter), device.latestAdvertisement?.counter?.let{ counter -> "#$counter" } ?: stringResource(R.string.not_available), MaterialTheme.colorScheme.primary) //Bo dem goi
-                ) //Het listOf
-            ) //Het StatisticGrid
-            HistoryCard( //Do thi lich su
-                selectedChart = selectedChart, //Do thi dang chon
-                onSelectChart = { chart -> selectedChart = chart }, //Doi do thi
-                sensorHistory = sensorHistory, //Lich su 2 cam bien
-                rssiHistory = rssiHistory.map{ point -> point.timeMillis to point.rssi } //Thoi gian, RSSI
-            ) //Het HistoryCard
-            ComparisonCard(device = device) //The so sanh DHT22 va AHT20
-            StatisticsCard(device = device, nowMillis = nowMillis) //The thong ke
+            when (val packet = device.latestAdvertisement){ //Goi moi nhat quyet dinh noi dung, nen board doi che do thi man hinh tu doi theo
+                is EncryptedSensorAdvertisement -> EncryptedPacketDetail(device = device, packet = packet, rssiHistory = rssiPoints, nowMillis = nowMillis) //Goi ma hoa: bo dem, canh bao va hex, khong co do thi nhiet do
+                is UnknownSensorAdvertisement -> UnknownPacketDetail(device = device, packet = packet, rssiHistory = rssiPoints, nowMillis = nowMillis) //Goi la: chi co RSSI va du lieu tho
+                else -> { //Goi thuong
+                    GaugeRow(device = device) //2 gauge nhiet do va do am
+                    StatisticGrid( //RSSI va bo dem hien tai
+                        items = listOf( //2 o
+                            StatisticItem(Icons.Filled.SignalCellularAlt, stringResource(R.string.label_rssi), stringResource(R.string.rssi_value, device.rssi), rssiColor(device.rssi)), //RSSI to mau theo muc
+                            StatisticItem(Icons.Filled.Tag, stringResource(R.string.label_counter), device.plainAdvertisement?.counter?.let{ counter -> "#$counter" } ?: stringResource(R.string.not_available), MaterialTheme.colorScheme.primary) //Bo dem goi
+                        ) //Het listOf
+                    ) //Het StatisticGrid
+                    HistoryCard( //Do thi lich su
+                        selectedChart = selectedChart, //Do thi dang chon
+                        onSelectChart = { chart -> selectedChart = chart }, //Doi do thi
+                        sensorHistory = sensorHistory, //Lich su 2 cam bien
+                        rssiHistory = rssiPoints //Thoi gian, RSSI
+                    ) //Het HistoryCard
+                    ComparisonCard(device = device) //The so sanh DHT22 va AHT20
+                    StatisticsCard(device = device, nowMillis = nowMillis) //The thong ke
+                } //Het nhanh goi thuong
+            } //Het when loai goi
             FilledTonalButton(onClick = { showRawData = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium){ //Nut mo du lieu tho
                 Icon(imageVector = Icons.Filled.Code, contentDescription = stringResource(R.string.button_raw_data), modifier = Modifier.size(20.dp)) //Icon ma
                 Spacer(modifier = Modifier.width(8.dp)) //Cach icon va chu
@@ -253,7 +266,7 @@ private fun TooltipIconButton(icon: ImageVector, description: String, onClick: (
 } //Het ham TooltipIconButton
 
 @Composable //Ham giao dien
-private fun DashboardCard(modifier: Modifier = Modifier, content: @Composable () -> Unit){ //Card bo goc lon dung chung tren man hinh chi tiet
+fun DashboardCard(modifier: Modifier = Modifier, content: @Composable () -> Unit){ //Card bo goc lon dung chung tren man hinh chi tiet
     Card(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)){ //Nen card, noi nhe
         content() //Noi dung
     } //Het Card
@@ -261,7 +274,7 @@ private fun DashboardCard(modifier: Modifier = Modifier, content: @Composable ()
 
 @Composable //Ham giao dien
 private fun GaugeRow(device: DeviceState){ //2 gauge nhiet do va do am canh nhau, lay DHT22, DHT22 loi thi lay AHT20
-    val advertisement = device.latestAdvertisement //Du lieu cam bien moi nhat
+    val advertisement = device.plainAdvertisement //Du lieu cam bien moi nhat
     val useDht22 = advertisement?.dht22!=null //DHT22 hop le thi uu tien DHT22
     val reading = advertisement?.primaryReading //So do cua cam bien nguon
     val statistics = if (useDht22){ device.dht22Statistics } else { device.aht20Statistics } //Thong ke min max cua cam bien nguon
@@ -309,10 +322,7 @@ private fun HistoryCard( //Card do thi co nut chon loai do thi
     sensorHistory: List<SensorHistoryPoint>, //Lich su 2 cam bien
     rssiHistory: List<Pair<Long, Int>> //Thoi gian, RSSI
 ){ //Bat dau than ham HistoryCard
-    val rssiFormat = stringResource(R.string.rssi_value) //Dinh dang RSSI cho tooltip
-    val rssiLegend = stringResource(R.string.legend_rssi) //Chu thich RSSI
     val sensorSeries = sensorHistorySeries(sensorHistory) //4 duong nhiet do va do am cua 2 cam bien
-    val rssiColorLine = MaterialTheme.colorScheme.secondary //Mau duong RSSI
     DashboardCard{ //Card bo goc
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)){ //Noi dung xep doc
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)){ //Tieu de
@@ -331,15 +341,22 @@ private fun HistoryCard( //Card do thi co nut chon loai do thi
                 if (chart==CHART_SENSOR){ //Do thi nhiet do va do am
                     LineChart(series = sensorSeries) //Do thi 2 truc, DHT22 net lien, AHT20 net dut
                 } else { //Do thi RSSI
-                    LineChart( //Do thi 1 truc
-                        series = listOf(ChartSeries(rssiLegend, rssiColorLine, rssiHistory.map{ point -> ChartPoint(point.first, point.second.toDouble()) }){ value -> String.format(rssiFormat, value.toInt()) }), //Duong RSSI
-                        leftDecimals = 0 //RSSI la so nguyen
-                    ) //Het LineChart
+                    RssiChart(rssiHistory = rssiHistory) //Do thi 1 truc
                 } //Het if loai do thi
             } //Het Crossfade
         } //Het Column
     } //Het DashboardCard
 } //Het ham HistoryCard
+
+@Composable //Ham giao dien
+fun RssiChart(rssiHistory: List<Pair<Long, Int>>){ //Do thi RSSI dung chung cho goi thuong va goi ma hoa
+    val rssiFormat = stringResource(R.string.rssi_value) //Dinh dang RSSI cho tooltip
+    val points = rssiHistory.map{ point -> ChartPoint(point.first, point.second.toDouble()) } //Doi sang diem do thi
+    LineChart( //Do thi 1 truc
+        series = listOf(ChartSeries(stringResource(R.string.legend_rssi), MaterialTheme.colorScheme.secondary, points){ value -> String.format(rssiFormat, value.toInt()) }), //Duong RSSI
+        leftDecimals = 0 //RSSI la so nguyen
+    ) //Het LineChart
+} //Het ham RssiChart
 
 @Composable //Ham giao dien
 private fun StatisticsCard(device: DeviceState, nowMillis: Long){ //Card thong ke dang luoi 2 cot
@@ -387,7 +404,7 @@ private fun humidityRangeItem(sensorName: String, statistics: SensorStatistics, 
 
 @Composable //Ham giao dien
 private fun ComparisonCard(device: DeviceState){ //The so sanh 2 cam bien: trang thai, do lech hien tai va trung binh (DHT22 tru AHT20)
-    val advertisement = device.latestAdvertisement //Du lieu moi nhat
+    val advertisement = device.plainAdvertisement //Du lieu moi nhat
     val dht22 = advertisement?.dht22 //So do DHT22 hien tai
     val aht20 = advertisement?.aht20 //So do AHT20 hien tai
     val comparison = device.comparisonStatistics //Thong ke do lech
@@ -510,16 +527,36 @@ private fun StructureRow(structure: AdvertisingStructure, color: Color){ //O gia
                 Text(text = stringResource(R.string.column_value), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) //Nhan Value
                 Text(text = toHexString(structure.data), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant) //Gia tri hex
             } //Het Row value
-            val isSensorData = (structure.type==AD_TYPE_MANUFACTURER_SPECIFIC_DATA) && (structure.data.size>=2 + SensorAdvertisementParser.MANUFACTURER_DATA_LENGTH) && (SensorAdvertisementParser.readUInt16LittleEndian(structure.data, 0)==SensorAdvertisementParser.COMPANY_IDENTIFIER) //Du lieu cam bien cua firmware
-            if (isSensorData){ //Giai ma tung truong
-                ManufacturerFieldTable(data = structure.data, color = color) //Bang Field, Bytes, Value
-            } //Het if du lieu cam bien
+            when (val packet = sensorPacketOf(structure)){ //Giai ma tung truong theo dung loai goi
+                is PlainSensorAdvertisement -> PlainFieldTable(data = structure.data, color = color) //Bang truong cua goi thuong
+                is EncryptedSensorAdvertisement -> EncryptedFieldTable(packet = packet, data = structure.data, color = color) //Bang truong cua goi ma hoa
+                else -> {} //Goi la hoac structure khac: chi co hex o tren
+            } //Het when loai goi
         } //Het Column
     } //Het Surface
 } //Het ham StructureRow
 
+private fun sensorPacketOf(structure: AdvertisingStructure): SensorAdvertisement?{ //Goi Sensor Node nam trong 1 AD structure, null neu khong phai
+    return SensorAdvertisementParser.parsePacket(manufacturerDataFromStructures(listOf(structure), SensorAdvertisementParser.COMPANY_IDENTIFIER)) //Dung cung bo nhan dien voi ViewModel
+} //Het ham sensorPacketOf
+
 @Composable //Ham giao dien
-private fun ManufacturerFieldTable(data: ByteArray, color: Color){ //Bang tung truong cua manufacturer data: cong ty, co, DHT22, AHT20, bo dem
+private fun EncryptedFieldTable(packet: EncryptedSensorAdvertisement, data: ByteArray, color: Color){ //Bang tung truong cua goi ma hoa: cong ty, header, bo dem, ban ma, tag
+    val sensorData = data.copyOfRange(2, data.size) //Bo 2 byte cong ty
+    val header = sensorData[SensorAdvertisementParser.HEADER_INDEX].toInt() and 0xFF //Header 0x81
+    val counterBytes = sensorData.copyOfRange(SensorAdvertisementParser.ENCRYPTED_COUNTER_INDEX, SensorAdvertisementParser.CIPHERTEXT_INDEX) //4 byte bo dem
+    val rows = listOf( //Cac hang: ten truong, byte hex, gia tri
+        Triple(stringResource(R.string.field_company), toHexString(data.copyOfRange(0, 2)), "0x%04X".format(SensorAdvertisementParser.COMPANY_IDENTIFIER)), //Ma cong ty
+        Triple(stringResource(R.string.field_header), "%02X".format(header), stringResource(R.string.header_value, header, packet.formatVersion)), //Header va phien ban
+        Triple(stringResource(R.string.field_encrypted_counter), toHexString(counterBytes), packet.counter.toString()), //Bo dem 32 bit khong ma hoa
+        Triple(stringResource(R.string.field_ciphertext), toHexString(packet.ciphertext), stringResource(R.string.value_encrypted)), //Ban ma
+        Triple(stringResource(R.string.field_tag), toHexString(packet.tag), stringResource(R.string.value_tag)) //Tag xac thuc
+    ) //Het listOf
+    FieldTable(rows = rows, color = color) //Ve bang
+} //Het ham EncryptedFieldTable
+
+@Composable //Ham giao dien
+private fun PlainFieldTable(data: ByteArray, color: Color){ //Bang tung truong cua manufacturer data: cong ty, co, DHT22, AHT20, bo dem
     val sensorData = data.copyOfRange(2, data.size) //Bo 2 byte cong ty, con lai giong getManufacturerSpecificData
     val flags = sensorData[SensorAdvertisementParser.FLAGS_INDEX].toInt() and 0xFF //Byte co trang thai
     val dht22Valid = (flags and SensorAdvertisementParser.FLAG_DHT22_VALID)!=0 //Bit 0
@@ -551,13 +588,18 @@ private fun ManufacturerFieldTable(data: ByteArray, color: Color){ //Bang tung t
         Triple(stringResource(R.string.field_aht20_humidity), bytesAt(SensorAdvertisementParser.AHT20_HUMIDITY_INDEX, 2), humidityAt(SensorAdvertisementParser.AHT20_HUMIDITY_INDEX, aht20Valid)), //Do am AHT20
         Triple(stringResource(R.string.field_counter), bytesAt(SensorAdvertisementParser.COUNTER_INDEX, 2), SensorAdvertisementParser.readUInt16LittleEndian(sensorData, SensorAdvertisementParser.COUNTER_INDEX).toString()) //Bo dem chu ky do
     ) //Het listOf
+    FieldTable(rows = rows, color = color) //Ve bang
+} //Het ham PlainFieldTable
+
+@Composable //Ham giao dien
+private fun FieldTable(rows: List<Triple<String, String, String>>, color: Color){ //Bang Field, Bytes, Value dung chung cho 2 loai goi
     Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)){ //Bang xep doc
         FieldRow(field = stringResource(R.string.column_field), bytes = stringResource(R.string.column_bytes), value = stringResource(R.string.column_value), isHeader = true, color = color) //Hang tieu de
         for (row in rows){ //Tung truong
             FieldRow(field = row.first, bytes = row.second, value = row.third, isHeader = false, color = color) //Hang du lieu
         } //Het vong for
     } //Het Column
-} //Het ham ManufacturerFieldTable
+} //Het ham FieldTable
 
 @Composable //Ham giao dien
 private fun FieldRow(field: String, bytes: String, value: String, isHeader: Boolean, color: Color){ //1 hang cua bang truong
@@ -606,16 +648,12 @@ private fun advertisingStructureMeaning(structure: AdvertisingStructure): String
                 stringResource(R.string.ad_other, structure.type) //Chi ghi loai
             } else { //Du ma cong ty
                 val company = SensorAdvertisementParser.readUInt16LittleEndian(data, 0) //Ma cong ty little-endian
-                val sensor = if (company==SensorAdvertisementParser.COMPANY_IDENTIFIER){ //Dung ma 0xFFFF cua firmware
-                    SensorAdvertisementParser.parseManufacturerData(data.copyOfRange(2, data.size)) //Bo ma cong ty roi giai ma bang cung ham
-                } else { //Cong ty khac
-                    null //Khong giai ma
-                } //Het if cong ty
-                if (sensor!=null){ //Giai ma duoc
-                    stringResource(R.string.ad_manufacturer_sensor, company, sensor.statusFlags, sensor.counter) //Cong ty, co, bo dem; tung truong nam trong bang ben duoi
-                } else { //Khong giai ma duoc
-                    stringResource(R.string.ad_manufacturer_other, company) //Chi ghi ma cong ty
-                } //Het if giai ma duoc
+                when (val packet = sensorPacketOf(structure)){ //Loai goi Sensor Node
+                    is PlainSensorAdvertisement -> stringResource(R.string.ad_manufacturer_sensor, company, packet.statusFlags, packet.counter) //Goi thuong: co va bo dem, tung truong nam trong bang ben duoi
+                    is EncryptedSensorAdvertisement -> stringResource(R.string.ad_manufacturer_encrypted, company, packet.counter) //Goi ma hoa: chi doc duoc bo dem
+                    is UnknownSensorAdvertisement -> stringResource(R.string.ad_manufacturer_unknown, company, packet.header) //Goi la: ghi header
+                    null -> stringResource(R.string.ad_manufacturer_other, company) //Cong ty khac hoac khong giai ma duoc
+                } //Het when loai goi
             } //Het if thieu ma cong ty
         } //Het nhanh Manufacturer
         else -> stringResource(R.string.ad_other, structure.type) //Loai khac

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.BluetoothSearching //
 import androidx.compose.material.icons.filled.Bluetooth //Icon Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled //Icon Bluetooth tat
 import androidx.compose.material.icons.filled.LocationOff //Icon Location tat
+import androidx.compose.material.icons.filled.Lock //Icon o khoa cua chip goi ma hoa
 import androidx.compose.material.icons.filled.PlayArrow //Icon bat dau
 import androidx.compose.material.icons.filled.Science //Icon demo mode
 import androidx.compose.material.icons.filled.Sensors //Icon cam bien
@@ -63,6 +64,7 @@ import com.nguyenquoctruong.blesensorscanner.ui.components.WrapRow //Hang tu xuo
 import com.nguyenquoctruong.blesensorscanner.ui.components.isOutOfRange //Kiem tra ngoai vung
 import com.nguyenquoctruong.blesensorscanner.ui.components.performLightHaptic //Rung nhe
 import com.nguyenquoctruong.blesensorscanner.ui.components.rememberNowMillis //Dong ho moi giay
+import com.nguyenquoctruong.blesensorscanner.ui.components.sampleEncryptedDevice //Thiet bi ma hoa mau
 import com.nguyenquoctruong.blesensorscanner.ui.components.sampleOtherDevice //Thiet bi mau
 import com.nguyenquoctruong.blesensorscanner.ui.components.sampleSensorDevice //Sensor Node mau
 import com.nguyenquoctruong.blesensorscanner.ui.components.sampleSensorHistory //Lich su mau
@@ -83,12 +85,14 @@ fun DeviceListScreen( //Man hinh danh sach thiet bi, noi ViewModel voi phan hien
     val isScanning by viewModel.isScanning.collectAsState() //Dang quet hay khong
     val onlySensorNode by viewModel.onlySensorNode.collectAsState() //Chip loc
     val demoMode by viewModel.demoMode.collectAsState() //Chip demo
+    val encryptedDemo by viewModel.encryptedDemo.collectAsState() //Chip goi ma hoa trong demo
     val environment by viewModel.environment.collectAsState() //Trang thai Bluetooth, quyen, Location
     DeviceListContent( //Phan hien thi khong phu thuoc ViewModel
         devices = devices, //Danh sach thiet bi
         isScanning = isScanning, //Dang quet
         onlySensorNode = onlySensorNode, //Chip loc
         demoMode = demoMode, //Chip demo
+        encryptedDemo = encryptedDemo, //Chip goi ma hoa trong demo
         environment = environment, //Trang thai moi truong
         nowMillis = rememberNowMillis(), //Dong ho moi giay
         temperatureHistoryOf = { address -> viewModel.sensorHistory(address).mapNotNull{ point -> point.primaryTemperatureCelsius } }, //Lich su nhiet do cam bien uu tien cho sparkline, bo diem ca 2 cam bien loi
@@ -96,6 +100,7 @@ fun DeviceListScreen( //Man hinh danh sach thiet bi, noi ViewModel voi phan hien
         onToggleScan = { viewModel.toggleScan() }, //Bat tat quet
         onOnlySensorNodeChange = { enabled -> viewModel.setOnlySensorNode(enabled) }, //Doi chip loc
         onDemoModeChange = { enabled -> viewModel.setDemoMode(enabled) }, //Doi chip demo
+        onEncryptedDemoChange = { enabled -> viewModel.setEncryptedDemo(enabled) }, //Doi loai goi demo
         onDeviceClick = onDeviceClick, //Mo chi tiet
         onEnableBluetooth = { requestEnableBluetooth(context) }, //Bat Bluetooth
         onOpenLocationSettings = { openLocationSettings(context) }, //Mo cai dat Location
@@ -110,6 +115,7 @@ fun DeviceListContent( //Phan hien thi man hinh danh sach, nhan du lieu qua tham
     isScanning: Boolean, //Dang quet
     onlySensorNode: Boolean, //Chip loc dang bat
     demoMode: Boolean, //Chip demo dang bat
+    encryptedDemo: Boolean, //Demo dang phat goi ma hoa
     environment: EnvironmentState, //Trang thai Bluetooth, quyen, Location
     nowMillis: Long, //Thoi gian hien tai
     temperatureHistoryOf: (String) -> List<Double>, //Lay lich su nhiet do theo MAC
@@ -117,6 +123,7 @@ fun DeviceListContent( //Phan hien thi man hinh danh sach, nhan du lieu qua tham
     onToggleScan: () -> Unit, //Bat tat quet
     onOnlySensorNodeChange: (Boolean) -> Unit, //Doi chip loc
     onDemoModeChange: (Boolean) -> Unit, //Doi chip demo
+    onEncryptedDemoChange: (Boolean) -> Unit, //Doi loai goi demo
     onDeviceClick: (String) -> Unit, //Mo chi tiet
     onEnableBluetooth: () -> Unit, //Bat Bluetooth
     onOpenLocationSettings: () -> Unit, //Mo cai dat Location
@@ -192,6 +199,15 @@ fun DeviceListContent( //Phan hien thi man hinh danh sach, nhan du lieu qua tham
                         leadingIcon = { Icon(imageVector = Icons.Filled.Science, contentDescription = stringResource(R.string.switch_demo_mode), modifier = Modifier.size(FilterChipDefaults.IconSize)) }, //Icon thi nghiem
                         shape = CircleShape //Dang vien thuoc
                     ) //Het FilterChip demo
+                    if (demoMode){ //Chi co y nghia khi dang o demo mode
+                        FilterChip( //Chip phat goi ma hoa
+                            selected = encryptedDemo, //Dang bat
+                            onClick = { onEncryptedDemoChange(!encryptedDemo) }, //Dao trang thai
+                            label = { Text(text = stringResource(R.string.switch_encrypted_demo)) }, //Chu tren chip
+                            leadingIcon = { Icon(imageVector = Icons.Filled.Lock, contentDescription = stringResource(R.string.switch_encrypted_demo), modifier = Modifier.size(FilterChipDefaults.IconSize)) }, //Icon o khoa
+                            shape = CircleShape //Dang vien thuoc
+                        ) //Het FilterChip goi ma hoa
+                    } //Het if demo mode
                     DeviceCountChip(count = visibleCount) //So thiet bi dang thay
                 } //Het WrapRow chip
             } //Het item bo loc
@@ -248,10 +264,11 @@ private fun DeviceListPreview(){ //Ban xem truoc man hinh danh sach voi du lieu 
     val history = sampleSensorHistory().mapNotNull{ point -> point.primaryTemperatureCelsius } //Nhiet do mau cho sparkline
     BleSensorScannerTheme{ //Theme cua app
         DeviceListContent( //Phan hien thi
-            devices = listOf(sampleSensorDevice(), sampleOtherDevice("5A:21:9C:44:10:7F", null, -71), sampleOtherDevice("F0:99:B6:2E:01:C3", "Mi Band 7", -86, PREVIEW_NOW_MILLIS - 15_000L)), //1 Sensor Node va 2 thiet bi khac
+            devices = listOf(sampleSensorDevice(), sampleEncryptedDevice().copy(address = "C4:4F:33:12:AB:9F"), sampleOtherDevice("5A:21:9C:44:10:7F", null, -71), sampleOtherDevice("F0:99:B6:2E:01:C3", "Mi Band 7", -86, PREVIEW_NOW_MILLIS - 15_000L)), //1 Sensor Node goi thuong, 1 goi ma hoa va 2 thiet bi khac
             isScanning = true, //Dang quet de thay radar va nut Stop
             onlySensorNode = false, //Hien ca thiet bi khac
             demoMode = false, //Khong demo
+            encryptedDemo = false, //Khong demo goi ma hoa
             environment = EnvironmentState(bleSupported = true, permissionGranted = true, bluetoothEnabled = true, locationEnabled = true, locationRequired = false), //Moi truong binh thuong
             nowMillis = PREVIEW_NOW_MILLIS, //Moc thoi gian co dinh
             temperatureHistoryOf = { history }, //Lich su mau
@@ -259,6 +276,7 @@ private fun DeviceListPreview(){ //Ban xem truoc man hinh danh sach voi du lieu 
             onToggleScan = {}, //Khong lam gi
             onOnlySensorNodeChange = {}, //Khong lam gi
             onDemoModeChange = {}, //Khong lam gi
+            onEncryptedDemoChange = {}, //Khong lam gi
             onDeviceClick = {}, //Khong lam gi
             onEnableBluetooth = {}, //Khong lam gi
             onOpenLocationSettings = {} //Khong lam gi

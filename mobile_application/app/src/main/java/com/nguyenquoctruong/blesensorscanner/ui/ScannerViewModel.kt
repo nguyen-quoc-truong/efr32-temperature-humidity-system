@@ -12,6 +12,8 @@ import com.nguyenquoctruong.blesensorscanner.ble.isLocationRequiredForScan //May
 import com.nguyenquoctruong.blesensorscanner.data.ComparisonStatistics //Thong ke do lech 2 cam bien
 import com.nguyenquoctruong.blesensorscanner.data.DemoAdvertisementGenerator //Bo sinh goi gia
 import com.nguyenquoctruong.blesensorscanner.data.DeviceState //Trang thai 1 thiet bi
+import com.nguyenquoctruong.blesensorscanner.data.EncryptedHistoryPoint //Diem lich su goi ma hoa
+import com.nguyenquoctruong.blesensorscanner.data.EncryptedPacketStatistics //Thong ke goi ma hoa
 import com.nguyenquoctruong.blesensorscanner.data.ReceivedAdvertisement //Mot lan nhan quang ba
 import com.nguyenquoctruong.blesensorscanner.data.RssiHistoryPoint //Diem lich su RSSI
 import com.nguyenquoctruong.blesensorscanner.data.SensorAdvertisementParser //Bo giai ma du lieu cam bien
@@ -19,6 +21,7 @@ import com.nguyenquoctruong.blesensorscanner.data.SensorHistoryPoint //Diem lich
 import com.nguyenquoctruong.blesensorscanner.data.SensorStatistics //Thong ke MIN MAX AVG
 import com.nguyenquoctruong.blesensorscanner.data.manufacturerDataFromStructures //Lay du lieu nha san xuat tu goi tho
 import com.nguyenquoctruong.blesensorscanner.data.parseAdvertisingStructures //Tach AD structure
+import com.nguyenquoctruong.blesensorscanner.data.updateDeviceState //Tinh trang thai moi cua thiet bi
 import kotlinx.coroutines.Job //Tham chieu coroutine de huy
 import kotlinx.coroutines.delay //Cho khong chan luong
 import kotlinx.coroutines.flow.MutableSharedFlow //Luong su kien co the ghi
@@ -51,7 +54,6 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         private const val TOGGLE_DEBOUNCE_MILLIS = 2_000L //Chan bam Start/Stop lien tuc trong 2 s
         private const val SCAN_LIMIT_WINDOW_MILLIS = 30_000L //Cua so 30 s cua gioi han Android
         private const val MAX_SCAN_STARTS = 5 //Android chi cho bat quet 5 lan trong 30 s
-        private const val COUNTER_RESTART_THRESHOLD = 32_768 //Buoc nhay lon hon nua vong coi la board khoi dong lai, khong tinh mat goi
         private const val DEMO_INTERVAL_MILLIS = 1_000L //Demo phat 1 goi moi 1 s giong chu ky quang ba mac dinh
         private const val PUBLISH_DELAY_MILLIS = 200L //Gom cap nhat giao dien toi da 5 lan moi giay
     } //Het companion object
@@ -62,6 +64,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     private val deviceMap = LinkedHashMap<String, DeviceState>() //Trang thai thiet bi theo dia chi MAC
     private val sensorHistories = HashMap<String, ArrayDeque<SensorHistoryPoint>>() //Lich su nhiet do do am tung thiet bi
+    private val encryptedHistories = HashMap<String, ArrayDeque<EncryptedHistoryPoint>>() //Lich su bo dem goi ma hoa tung thiet bi
     private val rssiHistories = HashMap<String, ArrayDeque<RssiHistoryPoint>>() //Lich su RSSI tung thiet bi
 
     private val mutableDevices = MutableStateFlow<List<DeviceState>>(emptyList()) //Danh sach thiet bi da sap xep
@@ -72,6 +75,8 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     val onlySensorNode: StateFlow<Boolean> = mutableOnlySensorNode.asStateFlow() //Cho giao dien doc
     private val mutableDemoMode = MutableStateFlow(false) //Cong tac demo mode
     val demoMode: StateFlow<Boolean> = mutableDemoMode.asStateFlow() //Cho giao dien doc
+    private val mutableEncryptedDemo = MutableStateFlow(false) //Cong tac phat goi ma hoa trong demo mode
+    val encryptedDemo: StateFlow<Boolean> = mutableEncryptedDemo.asStateFlow() //Cho giao dien doc
     private val mutablePermissionGranted = MutableStateFlow(hasScanPermission(application)) //Trang thai quyen quet
     private val mutableMessages = MutableSharedFlow<String>(extraBufferCapacity = 8) //Thong bao hien bang Snackbar
     val messages: SharedFlow<String> = mutableMessages.asSharedFlow() //Cho giao dien thu thap
@@ -205,10 +210,15 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         stopDemo() //Dung demo cu neu co
         clearDevices() //Khong tron du lieu that va du lieu gia
         mutableDemoMode.value = enabled //Luu gia tri moi
+        mutableEncryptedDemo.value = false //Moi lan vao demo deu bat dau bang goi thuong
         if (enabled){ //Vua bat demo
             startDemo() //Tu chay luon de thay du lieu ngay
         } //Het if bat demo
     } //Het ham setDemoMode
+
+    fun setEncryptedDemo(enabled: Boolean){ //Doi cong tac Encrypted demo, giong gui SET BLE SECURE hoac PLAIN cho board
+        mutableEncryptedDemo.value = enabled //Goi tiep theo doi loai, giu nguyen MAC va lich su de thu viec chuyen che do
+    } //Het ham setEncryptedDemo
 
     private fun startDemo(){ //Chay coroutine phat goi gia moi 1 s
         if (demoJob?.isActive==true){ //Dang chay roi
@@ -217,13 +227,15 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         currentScanStartMillis = System.currentTimeMillis() //Moc phien demo moi
         mutableIsScanning.value = true //Giao dien hien dang quet
         demoJob = viewModelScope.launch{ //Coroutine tren luong chinh
-            val demoName = getApplication<Application>().getString(R.string.demo_device_name) //Ten hien thi cua thiet bi gia
+            val plainName = getApplication<Application>().getString(R.string.demo_device_name) //Ten hien thi khi phat goi thuong
+            val encryptedName = getApplication<Application>().getString(R.string.demo_encrypted_device_name) //Ten hien thi khi phat goi ma hoa
             while (isActive){ //Lap toi khi bi huy
-                val packet = demoGenerator.nextPacket() //Goi 26 byte giong het firmware
+                val encrypted = mutableEncryptedDemo.value //Loai goi cua lan phat nay
+                val packet = if (encrypted){ demoGenerator.nextEncryptedPacket() } else { demoGenerator.nextPacket() } //Goi 31 byte giong het firmware
                 val structures = parseAdvertisingStructures(packet.bytes) //Tach goi bang cung ham cua man hinh chi tiet
                 val advertisement = ReceivedAdvertisement( //Tao mo hinh giong ket qua quet that
                     address = DemoAdvertisementGenerator.DEMO_ADDRESS, //MAC gia
-                    deviceName = demoName, //Ten co chu Demo de phan biet
+                    deviceName = if (encrypted){ encryptedName } else { plainName }, //Ten co chu Demo de phan biet
                     rssi = packet.rssi, //RSSI gia
                     timeMillis = System.currentTimeMillis(), //Thoi diem phat
                     bytes = packet.bytes, //Goi tho
@@ -285,87 +297,20 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     } //Het ham showMessage
 
     private fun handleAdvertisement(advertisement: ReceivedAdvertisement){ //Cap nhat trang thai thiet bi tu 1 lan nhan quang ba
-        val previous = deviceMap[advertisement.address] //Trang thai cu, null neu lan dau thay
-        val sensorAdvertisement = SensorAdvertisementParser.parseManufacturerData(advertisement.manufacturerData) //Giai ma, null neu khong dung dinh dang
-        if ((mutableOnlySensorNode.value) && (sensorAdvertisement==null) && (!mutableDemoMode.value)){ //Dang loc ma goi khong phai Sensor Node
+        val packet = SensorAdvertisementParser.parsePacket(advertisement.manufacturerData) //Nhan dien goi thuong, goi ma hoa hoac goi la, null neu khong phai Sensor Node
+        if ((mutableOnlySensorNode.value) && (packet==null) && (!mutableDemoMode.value)){ //Dang loc ma goi khong phai Sensor Node
             return //Bo qua, phong khi bo loc phan cung cho lot
         } //Het if loc
-        val now = advertisement.timeMillis //Thoi diem nhan
-        var newPacketCount = previous?.newPacketCount ?: 0 //So goi moi hien tai
-        var lostPacketCount = previous?.lostPacketCount ?: 0 //So goi mat hien tai
-        var lastCounter = previous?.lastCounter //Bo dem lan truoc
-        var dht22Statistics = previous?.dht22Statistics ?: SensorStatistics() //Thong ke DHT22 hien tai
-        var aht20Statistics = previous?.aht20Statistics ?: SensorStatistics() //Thong ke AHT20 hien tai
-        var comparisonStatistics = previous?.comparisonStatistics ?: ComparisonStatistics() //Thong ke do lech hien tai
-        var isNewPacket = false //Goi nay co phai goi du lieu moi khong
-        if (sensorAdvertisement!=null){ //Goi co du lieu cam bien
-            val counter = sensorAdvertisement.counter //Bo dem cua goi nay
-            if (lastCounter==null){ //Lan dau nhan tu thiet bi nay
-                isNewPacket = true //Chi ghi nhan, khong tinh mat goi
-            } else if (counter!=lastCounter){ //Bo dem doi la co lan do moi
-                val difference = SensorAdvertisementParser.counterDifference(lastCounter, counter) //Buoc nhay, xu ly quay vong
-                if ((difference>1) && (difference<COUNTER_RESTART_THRESHOLD)){ //Nhay hon 1 buoc la co goi bi mat
-                    lostPacketCount += difference - 1 //Cong so goi bi bo qua
-                } //Het if mat goi
-                isNewPacket = true //Danh dau goi moi
-            } //Het if xet bo dem
-            if (isNewPacket){ //Co goi du lieu moi
-                newPacketCount += 1 //Dem goi moi
-                lastCounter = counter //Nho bo dem
-                val dht22 = sensorAdvertisement.dht22 //So do DHT22 hoac null
-                val aht20 = sensorAdvertisement.aht20 //So do AHT20 hoac null
-                if (dht22!=null){ //DHT22 hop le
-                    dht22Statistics = dht22Statistics.add(dht22) //Cap nhat MIN MAX AVG cua DHT22
-                } //Het if DHT22
-                if (aht20!=null){ //AHT20 hop le
-                    aht20Statistics = aht20Statistics.add(aht20) //Cap nhat MIN MAX AVG cua AHT20
-                } //Het if AHT20
-                if ((dht22!=null) && (aht20!=null)){ //Ca 2 hop le moi so sanh duoc
-                    comparisonStatistics = comparisonStatistics.add(dht22, aht20) //Cong do lech DHT22 tru AHT20
-                } //Het if ca 2 hop le
-            } //Het if goi moi
-        } //Het if co du lieu cam bien
-        var intervalSumMillis = previous?.intervalSumMillis ?: 0L //Tong khoang thoi gian
-        var intervalCount = previous?.intervalCount ?: 0 //So khoang thoi gian
-        if ((previous!=null) && (previous.lastSeenMillis>=currentScanStartMillis) && (previous.lastSeenMillis>=previous.statisticsStartMillis)){ //Lan nhan truoc cung phien quet, khong tinh khoang nghi
-            intervalSumMillis += now - previous.lastSeenMillis //Cong khoang thoi gian tu lan truoc
-            intervalCount += 1 //Dem them 1 khoang
-        } //Het if tinh khoang thoi gian
-        val device = DeviceState( //Trang thai moi cua thiet bi
-            address = advertisement.address, //Dia chi MAC
-            name = advertisement.deviceName ?: previous?.name, //Goi scan response co the khong co ten, giu ten cu
-            rssi = advertisement.rssi, //RSSI moi
-            lastSeenMillis = now, //Lan cuoi thay
-            latestAdvertisement = sensorAdvertisement ?: previous?.latestAdvertisement, //Giu du lieu cam bien cu neu goi nay khong co
-            rawBytes = advertisement.bytes.toList(), //Goi tho moi nhat
-            advertisementCount = (previous?.advertisementCount ?: 0) + 1, //Dem lan nhan quang ba
-            newPacketCount = newPacketCount, //So goi moi
-            lostPacketCount = lostPacketCount, //So goi mat
-            lastCounter = lastCounter, //Bo dem lan truoc
-            intervalSumMillis = intervalSumMillis, //Tong khoang thoi gian
-            intervalCount = intervalCount, //So khoang thoi gian
-            dht22Statistics = dht22Statistics, //Thong ke DHT22
-            aht20Statistics = aht20Statistics, //Thong ke AHT20
-            comparisonStatistics = comparisonStatistics, //Thong ke do lech
-            statisticsStartMillis = previous?.statisticsStartMillis ?: now //Moc thong ke giu nguyen
-        ) //Het khoi tao DeviceState
-        deviceMap[advertisement.address] = device //Luu trang thai moi
+        val update = updateDeviceState(deviceMap[advertisement.address], advertisement, packet, currentScanStartMillis) //Tinh trang thai moi bang ham thuan co unit test
+        deviceMap[advertisement.address] = update.device //Luu trang thai moi
         val rssiHistory = rssiHistories.getOrPut(advertisement.address){ ArrayDeque() } //Lich su RSSI cua thiet bi
-        addLimited(rssiHistory, RssiHistoryPoint(now, advertisement.rssi)) //RSSI them diem moi lan nhan quang ba
-        if ((isNewPacket) && (sensorAdvertisement!=null)){ //Chi them diem cam bien khi co goi moi
-            val sensorHistory = sensorHistories.getOrPut(advertisement.address){ ArrayDeque() } //Lich su cam bien
-            val point = SensorHistoryPoint( //Diem lich su, cam bien khong hop le de null
-                timeMillis = now, //Thoi diem nhan
-                statusFlags = sensorAdvertisement.statusFlags, //Byte co trang thai
-                dht22TemperatureCelsius = sensorAdvertisement.dht22?.temperatureCelsius, //Nhiet do DHT22
-                dht22HumidityPercent = sensorAdvertisement.dht22?.humidityPercent, //Do am DHT22
-                aht20TemperatureCelsius = sensorAdvertisement.aht20?.temperatureCelsius, //Nhiet do AHT20
-                aht20HumidityPercent = sensorAdvertisement.aht20?.humidityPercent, //Do am AHT20
-                counter = sensorAdvertisement.counter, //Bo dem
-                rssi = advertisement.rssi //RSSI luc nhan
-            ) //Het SensorHistoryPoint
-            addLimited(sensorHistory, point) //Them diem
-        } //Het if them diem cam bien
+        addLimited(rssiHistory, RssiHistoryPoint(advertisement.timeMillis, advertisement.rssi)) //RSSI them diem moi lan nhan quang ba
+        if (update.sensorPoint!=null){ //Goi thuong co so do moi
+            addLimited(sensorHistories.getOrPut(advertisement.address){ ArrayDeque() }, update.sensorPoint) //Them diem so do
+        } //Het if them diem so do
+        if (update.encryptedPoint!=null){ //Goi ma hoa co bo dem moi
+            addLimited(encryptedHistories.getOrPut(advertisement.address){ ArrayDeque() }, update.encryptedPoint) //Them diem goi ma hoa, lich su so do cu van giu
+        } //Het if them diem goi ma hoa
         schedulePublish() //Cap nhat giao dien
     } //Het ham handleAdvertisement
 
@@ -394,6 +339,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         publishJob?.cancel() //Huy lan cap nhat dang cho
         deviceMap.clear() //Xoa trang thai
         sensorHistories.clear() //Xoa lich su cam bien
+        encryptedHistories.clear() //Xoa lich su goi ma hoa
         rssiHistories.clear() //Xoa lich su RSSI
         publishDevices() //Giao dien hien danh sach rong
     } //Het ham clearDevices
@@ -403,6 +349,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         for (address in removed){ //Duyet tung dia chi
             deviceMap.remove(address) //Xoa trang thai
             sensorHistories.remove(address) //Xoa lich su cam bien
+            encryptedHistories.remove(address) //Xoa lich su goi ma hoa
             rssiHistories.remove(address) //Xoa lich su RSSI
         } //Het vong for
         publishDevices() //Cap nhat giao dien
@@ -419,9 +366,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
             dht22Statistics = SensorStatistics(), //Xoa MIN MAX AVG cua DHT22
             aht20Statistics = SensorStatistics(), //Xoa MIN MAX AVG cua AHT20
             comparisonStatistics = ComparisonStatistics(), //Xoa thong ke do lech
-            statisticsStartMillis = System.currentTimeMillis() //Moc thong ke moi
+            statisticsStartMillis = System.currentTimeMillis(), //Moc thong ke moi
+            encryptedStatistics = EncryptedPacketStatistics() //Xoa canh bao va bo dem lon nhat, can thiet sau khi nhan goi gia co bo dem qua cao
         ) //Het copy
         sensorHistories[address]?.clear() //Xoa do thi cam bien
+        encryptedHistories[address]?.clear() //Xoa lich su goi ma hoa
         rssiHistories[address]?.clear() //Xoa do thi RSSI
         publishDevices() //Cap nhat ngay
     } //Het ham resetStatistics
@@ -429,6 +378,10 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     fun sensorHistory(address: String): List<SensorHistoryPoint>{ //Ban sao lich su cam bien de ve do thi va xuat CSV
         return sensorHistories[address]?.toList() ?: emptyList() //Sao chep de giao dien khong doc luc dang sua
     } //Het ham sensorHistory
+
+    fun encryptedHistory(address: String): List<EncryptedHistoryPoint>{ //Ban sao lich su goi ma hoa de xuat CSV
+        return encryptedHistories[address]?.toList() ?: emptyList() //Sao chep de giao dien khong doc luc dang sua
+    } //Het ham encryptedHistory
 
     fun rssiHistory(address: String): List<RssiHistoryPoint>{ //Ban sao lich su RSSI
         return rssiHistories[address]?.toList() ?: emptyList() //Sao chep de giao dien khong doc luc dang sua

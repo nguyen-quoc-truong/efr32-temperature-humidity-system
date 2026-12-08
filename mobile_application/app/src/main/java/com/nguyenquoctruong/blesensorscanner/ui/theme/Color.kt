@@ -34,6 +34,7 @@ val SignalGood = Color(0xFF22C55E) //Tin hieu tot: xanh la
 val SignalFair = Color(0xFFCA8A04) //Tin hieu trung binh: vang dam de du tuong phan tren nen trang
 val SignalWeak = Color(0xFFEF4444) //Tin hieu yeu: do
 
+val EncryptedAccent = Color(0xFF6366F1) //Goi ma hoa: tim cham, hai hoa voi xanh duong cua theme va khac mau nhiet do, do am
 val ChartTemperature = Color(0xFFF97316) //Duong nhiet do tren do thi: cam, ro tren ca nen sang va toi
 val ChartHumidity = Color(0xFF0EA5E9) //Duong do am tren do thi: xanh nuoc bien
 
