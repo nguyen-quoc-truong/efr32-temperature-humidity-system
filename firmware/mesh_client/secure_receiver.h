@@ -18,5 +18,6 @@ typedef struct{
 } secure_receiver_statistics_t; //Thong ke de in log va bao cao
 bool secure_receiver_init(void); //Nap khoa AES va chay self test, tra ve true neu ma hoa hoat dong dung
 secure_receiver_result_t secure_receiver_process(const uint8_t address[ADVERTISING_CRYPTO_ADDRESS_LENGTH], const uint8_t *data, uint8_t length, uint8_t packed[SENSOR_PACKET_PACKED_LENGTH], uint32_t *counter); //Tim, giai ma va kiem tra 1 goi quang ba
+void secure_receiver_clear_saved_state(void); //Xoa bo dem da luu trong flash, goi khi factory reset
 const secure_receiver_statistics_t *secure_receiver_get_statistics(void); //Tra ve thong ke hien tai
 #endif

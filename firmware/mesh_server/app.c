@@ -99,6 +99,7 @@ static void initialize_server_settings(void);
 static void send_vendor_message(uint8_t opcode, uint8_t length, const uint8_t *data); //Publish 1 ban tin vendor len dia chi da cau hinh (0xC001)
 static void ping_timer_callback(app_timer_t *handle, void *data); //Moi 10 s ping client va bao thong ke
 static app_timer_t ping_timer; //Timer ping
+static void update_mesh_display(void); //Hien so do va thong ke mesh len LCD
 
 /**************************************************************************//**
  * Application Init.
@@ -277,6 +278,7 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
     case sl_btmesh_evt_vendor_model_receive_id:{
       sl_btmesh_evt_vendor_model_receive_t *rx_evt = (sl_btmesh_evt_vendor_model_receive_t *)&evt->data;
       if (mesh_gateway_handle_message(rx_evt->opcode, rx_evt->payload.data, rx_evt->payload.len, rx_evt->nonrelayed)){ //Ban tin Cau 3: so do hoac tra loi ping
+        update_mesh_display(); //Cap nhat LCD
         break; //Da xu ly, khong chay code Lab 6 ben duoi (tranh in log dai lam roi ung dung PC)
       } //Het kiem tra ban tin Cau 3
         // Check if payload is duplicate
@@ -498,4 +500,50 @@ static void ping_timer_callback(app_timer_t *handle, void *data){
   mesh_gateway_prepare_ping(payload); //Tao so thu tu moi, bat dau do thoi gian
   send_vendor_message(ping_request, sizeof(payload), payload); //Client subscribe 0xC001 se tra loi ngay
   mesh_gateway_send_statistics(); //Gui $MESH,... len PC moi 10 s
+  update_mesh_display(); //Cap nhat ca khi khong co goi moi (RTT, so goi mat)
 } //Het ham ping_timer_callback
+
+static void format_tenths(char *buffer, size_t size, int32_t value){ //Doi so nhan 10 thanh chuoi, vi du -53 thanh "-5.3"
+  const char *sign = ""; //Dau, mac dinh khong co
+
+  if (value<0){ //So am
+    sign = "-";
+    value = -value;
+  } //Het kiem tra so am
+  snprintf(buffer, size, "%s%ld.%ld", sign, (long)(value/10), (long)(value%10));
+} //Het ham format_tenths
+
+static void update_mesh_display(void){
+  const mesh_gateway_statistics_t *statistics = mesh_gateway_get_statistics(); //Thong ke hien tai
+  uint32_t loss_tenths = mesh_gateway_get_loss_tenths(); //Ti le mat goi nhan 10
+  sensor_readings_t readings; //So do moi nhat
+  char temperature_text[8]; //Vi du "-40.0"
+  char humidity_text[8]; //Vi du "100.0"
+  char text[24]; //1 dong LCD
+
+  if (mesh_gateway_get_latest_readings(&readings)){ //Da co so do qua mesh
+    if (readings.dht22_valid){
+      format_tenths(temperature_text, sizeof(temperature_text), readings.dht22_temperature_tenths);
+      format_tenths(humidity_text, sizeof(humidity_text), readings.dht22_humidity_tenths);
+      snprintf(text, sizeof(text), "DHT22 %s %s", temperature_text, humidity_text); //Vi du "DHT22 28.3 64.7"
+    } else {
+      snprintf(text, sizeof(text), "DHT22 no data");
+    } //Het kiem tra DHT22
+    lcd_print(text, 3);
+    if (readings.aht20_valid){
+      format_tenths(temperature_text, sizeof(temperature_text), readings.aht20_temperature_tenths);
+      format_tenths(humidity_text, sizeof(humidity_text), readings.aht20_humidity_tenths);
+      snprintf(text, sizeof(text), "AHT20 %s %s", temperature_text, humidity_text);
+    } else {
+      snprintf(text, sizeof(text), "AHT20 no data");
+    } //Het kiem tra AHT20
+    lcd_print(text, 4);
+  } //Het kiem tra co so do
+  snprintf(text, sizeof(text), "Received %lu", (unsigned long)statistics->received_count); //So goi nhan qua mesh
+  lcd_print(text, 5);
+  snprintf(text, sizeof(text), "Lost %lu %lu.%lu%%", (unsigned long)statistics->lost_count, (unsigned long)(loss_tenths/10), (unsigned long)(loss_tenths%10)); //Vi du "Lost 3 2.4%"
+  lcd_print(text, 6);
+  snprintf(text, sizeof(text), "RTT %lu ms", (unsigned long)statistics->last_round_trip_milliseconds); //Thoi gian khu hoi ping gan nhat
+  lcd_print(text, 7);
+} //Het ham update_mesh_display
+

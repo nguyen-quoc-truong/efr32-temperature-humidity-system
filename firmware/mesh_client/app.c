@@ -148,6 +148,8 @@ static void send_led_state(void);
 static void led_timer_callback(app_timer_t *handle, void *data);
 static bool mesh_ready = false; //Da duoc cap phat va cau hinh, moi publish vao mesh duoc
 static void handle_advertisement_report(sl_bt_evt_scanner_legacy_advertisement_report_t *report); //Xu ly 1 goi quang ba BLE quet duoc
+static void update_security_display(uint32_t counter); //Hien bo dem va so goi bi chan len LCD
+
 void app_button_press_select_period_update_cb(uint8_t button, uint8_t duration);
 
 /**************************************************************************//**
@@ -409,6 +411,7 @@ static void read_sensor_data(void)
 static void factory_reset(void)
 {
   app_log("Factory reset\r\n");
+  secure_receiver_clear_saved_state(); //Xoa ca bo dem chong phat lai, tranh chan nham khi Kit A bi xoa flash
   sl_btmesh_node_reset();
   delay_reset_ms(100);
 }
@@ -716,14 +719,17 @@ static void handle_advertisement_report(sl_bt_evt_scanner_legacy_advertisement_r
       break;
     case SECURE_RECEIVER_REPLAY: //Goi that nhung cu
       app_log("REPLAY blocked: counter %lu (total %lu)\r\n", (unsigned long)counter, (unsigned long)statistics->replay_count);
+      update_security_display(counter);
       return;
     case SECURE_RECEIVER_FORGED: //Sai tag
       app_log("FORGED packet blocked (total %lu)\r\n", (unsigned long)statistics->forged_count);
+      update_security_display(counter);
       return;
     default: //Thiet bi khac hoac goi trung: bo qua im lang
       return;
   } //Het switch ket qua
   app_log("Sensor packet %lu accepted, RSSI %d dBm\r\n", (unsigned long)counter, report->rssi);
+  update_security_display(counter); //Cap nhat LCD
   if (sensor_packet_unpack(packed, &readings)){ //Giai nen de in log kiem tra
     if (readings.dht22_valid){
       format_tenths(temperature_text, sizeof(temperature_text), readings.dht22_temperature_tenths);
@@ -745,3 +751,15 @@ static void handle_advertisement_report(sl_bt_evt_scanner_legacy_advertisement_r
   payload[7] = (uint8_t)((counter>>8)&0xFF);
   send_vendor_message(secure_sensor_status, sizeof(payload), payload); //Publish len 0xC002, server subscribe
 } //Het ham handle_advertisement_report
+
+static void update_security_display(uint32_t counter){
+  const secure_receiver_statistics_t *statistics = secure_receiver_get_statistics(); //Thong ke goi
+  char text[24]; //1 dong LCD
+
+  snprintf(text, sizeof(text), "Counter %lu", (unsigned long)counter); //Bo dem goi vua nhan
+  lcd_print(text, 5);
+  snprintf(text, sizeof(text), "Replay %lu", (unsigned long)statistics->replay_count); //So lan chan phat lai
+  lcd_print(text, 6);
+  snprintf(text, sizeof(text), "Forged %lu", (unsigned long)statistics->forged_count); //So lan chan goi gia
+  lcd_print(text, 7);
+} //Het ham update_security_display
