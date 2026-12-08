@@ -254,6 +254,11 @@ void sl_bt_on_event(struct sl_bt_msg *evt)
       if (evt->data.evt_system_external_signal.extsignals&EX_B0_LONG_PRESS) {
         send_student_ids();
       }
+      if (evt->data.evt_system_external_signal.extsignals&EX_B1_LONG_PRESS){ //Giu BTN1 1-5 s: xoa bo dem chong phat lai, van giu cap phat mesh
+        secure_receiver_clear_saved_state(); //Goi hop le tiep theo duoc nhan lam moc moi
+        app_log("Replay state cleared\r\n"); //Bao trong log
+        lcd_print("Replay state reset", 5); //Bao tren LCD
+      } //Het kiem tra BTN1 giu lau
       break;
     }
     case sl_bt_evt_scanner_legacy_advertisement_report_id: //Goi quang ba BLE quet duoc, stack mesh luon quet nen ung dung nhan duoc
