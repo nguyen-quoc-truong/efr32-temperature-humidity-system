@@ -728,7 +728,7 @@ static void handle_advertisement_report(sl_bt_evt_scanner_legacy_advertisement_r
       return;
     case SECURE_RECEIVER_FORGED: //Sai tag
       app_log("FORGED packet blocked (total %lu)\r\n", (unsigned long)statistics->forged_count);
-      update_security_display(counter);
+      update_security_display(counter); //Cap nhat LCD
       return;
     default: //Thiet bi khac hoac goi trung: bo qua im lang
       return;
