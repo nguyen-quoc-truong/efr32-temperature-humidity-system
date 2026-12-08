@@ -724,7 +724,7 @@ static void handle_advertisement_report(sl_bt_evt_scanner_legacy_advertisement_r
       break;
     case SECURE_RECEIVER_REPLAY: //Goi that nhung cu
       app_log("REPLAY blocked: counter %lu (total %lu)\r\n", (unsigned long)counter, (unsigned long)statistics->replay_count);
-      update_security_display(counter);
+      update_security_display(counter); //Cap nhat LCD
       return;
     case SECURE_RECEIVER_FORGED: //Sai tag
       app_log("FORGED packet blocked (total %lu)\r\n", (unsigned long)statistics->forged_count);
