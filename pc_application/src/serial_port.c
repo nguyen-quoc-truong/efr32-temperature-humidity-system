@@ -266,7 +266,7 @@ bool serial_port_open(const char *port_name, HWND window, char *error_text, size
   dcb.fDsrSensitivity = FALSE; //Khong phu thuoc DSR khi nhan
   dcb.fOutX = FALSE; //Tat XON/XOFF khi gui
   dcb.fInX = FALSE; //Tat XON/XOFF khi nhan
-    dcb.fRtsControl = RTS_CONTROL_ENABLE; //Giu RTS bat: firmware mesh bat flow control CTS/RTS, RTS tat thi board khong gui du lieu
+  dcb.fRtsControl = RTS_CONTROL_ENABLE; //Giu RTS bat: firmware mesh bat flow control CTS/RTS, RTS tat thi board khong gui du lieu
   dcb.fNull = FALSE; //Giu byte 0, bo ghep dong se thay bang '?'
   dcb.fAbortOnError = FALSE; //Loi khung truyen khong lam dung moi thao tac
   if (SetCommState(serial_port_handle, &dcb)==FALSE){ //Ap dung cau hinh
