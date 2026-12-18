@@ -615,7 +615,7 @@ static void initialize_client_settings(void)
   }
   
   // Set network transmission state
-  sc = sl_btmesh_test_set_nettx(0, 0);
+  sc = sl_btmesh_test_set_nettx(2, 1); //Phat moi goi mesh 3 lan (2 lan phat lai), cach nhau 20 ms
   app_assert_status_f(sc, "Failed to set network tx state\r\n");
   app_log("Network tx state set\r\n");
   
