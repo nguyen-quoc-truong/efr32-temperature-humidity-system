@@ -89,6 +89,8 @@ static uint16_t appkey_index = 0x0;
 static uint16_t provisionee_addr;
 static uuid_128 provisionee_uuid;
 static uint16_t sub_address;
+static uint8_t configuration_retry_count = 0; //So lan da gui lai lenh cau hinh dang lam (publish hoac subscribe)
+#define CONFIGURATION_RETRY_LIMIT 3 //Toi da gui lai 3 lan khi node khong tra loi kip
 
 /// Length of the display name buffer
 #define NAME_BUF_LEN                   20
@@ -610,7 +612,7 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
       if(result == SL_STATUS_OK) {
         app_log("Pub set OK\r\n");
         _sConfig.num_pub_done++;
-
+        configuration_retry_count = 0; //Lenh nay xong, dat lai so lan thu cho lenh tiep theo
         if(_sConfig.num_pub_done < _sConfig.num_pub) {
           /* more publication settings to be done
           ** get the next model/address pair from the configuration list: */
@@ -655,8 +657,18 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
             app_log("Waiting sub ack\r\n");
           }
         }
+            } else if ((result==SL_STATUS_TIMEOUT) && (configuration_retry_count<CONFIGURATION_RETRY_LIMIT)){ //Node chua tra loi kip, gui lai
+        configuration_retry_count++; //Tang so lan thu lai
+        app_log("Pub set timeout, retry %d/%d\r\n", configuration_retry_count, CONFIGURATION_RETRY_LIMIT); //Bao dang thu lai
+        model_id = _sConfig.pub_model[_sConfig.num_pub_done].model_id; //Lay lai model dang cau hinh
+        vendor_id = _sConfig.pub_model[_sConfig.num_pub_done].vendor_id; //Lay lai ma nha san xuat cua model
+        pub_address = _sConfig.pub_address[_sConfig.num_pub_done]; //Lay lai dia chi nhom can publish
+        sc = sl_btmesh_config_client_set_model_pub(network_id, provisionee_addr, 0, vendor_id, model_id, pub_address, appkey_index, 0, 0, 0, 0, 50, &handle); //Gui lai lenh, tham so giong lan dau
+        if (sc==SL_STATUS_OK){ //Gui lenh thanh cong
+          app_log("Waiting pub ack\r\n"); //Cho phan hoi
+        } //Het kiem tra gui lenh
       } else {
-        app_log("Pub set failed with code %x\r\n", result);
+        app_log("Pub set failed with code %x\r\n", result); //Het so lan thu hoac loi khac
       }
       break;
     case sl_btmesh_evt_config_client_model_sub_status_id:
@@ -664,6 +676,7 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
       if(result == SL_STATUS_OK) {
         app_log("Sub add OK\r\n");
         _sConfig.num_sub_done++;
+        configuration_retry_count = 0; //Lenh nay xong, dat lai so lan thu cho lenh tiep theo
         if(_sConfig.num_sub_done < _sConfig.num_sub) {
           // move to next step which is configuring subscription settings
           // get the next model/address pair from the configuration list:
@@ -688,8 +701,18 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
           app_log("\r\nLong press BTN0 to provision the first seen Node. Long press BTN1 to list the unprovisioned nodes for targeted provisioning.\r\n\r\n");
           lcd_print("Provision done", SL_BTMESH_WSTK_LCD_ROW_STATUS_CFG_VAL);
         }
+            } else if ((result==SL_STATUS_TIMEOUT) && (configuration_retry_count<CONFIGURATION_RETRY_LIMIT)){ //Node chua tra loi kip, gui lai
+        configuration_retry_count++; //Tang so lan thu lai
+        app_log("Sub add timeout, retry %d/%d\r\n", configuration_retry_count, CONFIGURATION_RETRY_LIMIT); //Bao dang thu lai
+        model_id = _sConfig.sub_model[_sConfig.num_sub_done].model_id; //Lay lai model dang cau hinh
+        vendor_id = _sConfig.sub_model[_sConfig.num_sub_done].vendor_id; //Lay lai ma nha san xuat cua model
+        sub_address = _sConfig.sub_address[_sConfig.num_sub_done]; //Lay lai dia chi nhom can dang ky
+        sc = sl_btmesh_config_client_add_model_sub(network_id, provisionee_addr, 0, vendor_id, model_id, sub_address, &handle); //Gui lai lenh dang ky
+        if (sc==SL_STATUS_OK){ //Gui lenh thanh cong
+          app_log("Waiting sub ack\r\n"); //Cho phan hoi
+        } //Het kiem tra gui lenh
       } else {
-        app_log("Sub add failed with code %x\r\n", result);
+        app_log("Sub add failed with code %x\r\n", result); //Het so lan thu hoac loi khac
       }
       break;
     case sl_btmesh_evt_generic_server_client_request_id:
