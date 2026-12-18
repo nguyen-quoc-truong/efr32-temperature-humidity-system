@@ -657,7 +657,7 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
             app_log("Waiting sub ack\r\n");
           }
         }
-            } else if ((result==SL_STATUS_TIMEOUT) && (configuration_retry_count<CONFIGURATION_RETRY_LIMIT)){ //Node chua tra loi kip, gui lai
+      } else if ((result==SL_STATUS_TIMEOUT) && (configuration_retry_count<CONFIGURATION_RETRY_LIMIT)){ //Node chua tra loi kip, gui lai
         configuration_retry_count++; //Tang so lan thu lai
         app_log("Pub set timeout, retry %d/%d\r\n", configuration_retry_count, CONFIGURATION_RETRY_LIMIT); //Bao dang thu lai
         model_id = _sConfig.pub_model[_sConfig.num_pub_done].model_id; //Lay lai model dang cau hinh
@@ -701,7 +701,7 @@ void sl_btmesh_on_event(sl_btmesh_msg_t *evt)
           app_log("\r\nLong press BTN0 to provision the first seen Node. Long press BTN1 to list the unprovisioned nodes for targeted provisioning.\r\n\r\n");
           lcd_print("Provision done", SL_BTMESH_WSTK_LCD_ROW_STATUS_CFG_VAL);
         }
-            } else if ((result==SL_STATUS_TIMEOUT) && (configuration_retry_count<CONFIGURATION_RETRY_LIMIT)){ //Node chua tra loi kip, gui lai
+      } else if ((result==SL_STATUS_TIMEOUT) && (configuration_retry_count<CONFIGURATION_RETRY_LIMIT)){ //Node chua tra loi kip, gui lai
         configuration_retry_count++; //Tang so lan thu lai
         app_log("Sub add timeout, retry %d/%d\r\n", configuration_retry_count, CONFIGURATION_RETRY_LIMIT); //Bao dang thu lai
         model_id = _sConfig.sub_model[_sConfig.num_sub_done].model_id; //Lay lai model dang cau hinh
