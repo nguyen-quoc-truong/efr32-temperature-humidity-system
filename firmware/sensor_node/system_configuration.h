@@ -6,6 +6,18 @@
 #define SENSOR_PERIOD_MAXIMUM_MILLISECONDS 60000 //Chu ky doc toi da 60 s
 #define ADVERTISING_INTERVAL_DEFAULT_MILLISECONDS 1000 //Chu ky quang ba mac dinh
 #define FILTER_WINDOW_DEFAULT 3 //Mac dinh lay trung binh 3 lan do gan nhat
+#define SENSOR_SIMULATION_ENABLED 0 //1: khong co cam bien, tao so do gia de thu BLE va mesh; 0: doc cam bien that
+#define SIMULATION_PERIOD_CYCLES 60 //So do gia lap lai sau 60 chu ky do (2 phut voi chu ky 2 s)
+#define SIMULATION_TEMPERATURE_BASE_TENTHS 280 //Nhiet do gia thap nhat 28.0 C
+#define SIMULATION_HUMIDITY_BASE_TENTHS 650 //Do am gia cao nhat 65.0 %
+#define SIMULATION_AHT20_OFFSET_TENTHS -13 //AHT20 gia thap hon DHT22 1.3 C, giong khi do that
+#if SENSOR_SIMULATION_ENABLED
+#define DHT22_SENSOR_NAME "SIMULATION_DHT22" //Ten gui len PC, de khong lan voi du lieu that trong database
+#define AHT20_SENSOR_NAME "SIMULATION_AHT20"
+#else
+#define DHT22_SENSOR_NAME "DHT22" //Ten that
+#define AHT20_SENSOR_NAME "AHT20"
+#endif
 typedef enum{
   SENSOR_MODE_ALL, //Do ca 2 cam bien
   SENSOR_MODE_DHT22, //Chi do DHT22

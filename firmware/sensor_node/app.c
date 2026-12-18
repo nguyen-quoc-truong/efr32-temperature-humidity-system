@@ -97,20 +97,43 @@ static void handle_aht20_failure(sl_status_t status){ //Xu ly loi khi do AHT20
   display_show_error("AHT20 error"); //Bao loi tren LCD
 } //Het ham handle_aht20_failure
 
+#if SENSOR_SIMULATION_ENABLED
+static uint32_t simulation_random_state = 12345; //Trang thai bo sinh so gia ngau nhien
+static int32_t simulation_noise(void){ //So gia ngau nhien tu -2 den 2 (tuc -0.2 den 0.2), bo sinh dong du tuyen tinh
+  simulation_random_state = simulation_random_state*1103515245u + 12345u; //Cong thuc LCG cua thu vien C
+  return (int32_t)((simulation_random_state>>16)%5) - 2; //Lay bit cao vi bit thap kem ngau nhien
+} //Het ham simulation_noise
+
+static void simulation_read(int16_t *temperature_tenths, uint16_t *humidity_tenths, int16_t temperature_offset_tenths){ //Tao so do gia bien doi cham theo song tam giac
+  uint32_t phase = measurement_sequence%SIMULATION_PERIOD_CYCLES; //Vi tri trong 1 chu ky gia lap
+  int32_t wave; //Song tam giac di len roi di xuong
+  if (phase<SIMULATION_PERIOD_CYCLES/2){ //Nua dau: tang dan
+    wave = (int32_t)phase;
+  } else { //Nua sau: giam dan
+    wave = (int32_t)(SIMULATION_PERIOD_CYCLES - phase);
+  } //Het tinh song tam giac
+  *temperature_tenths = (int16_t)(SIMULATION_TEMPERATURE_BASE_TENTHS + wave*2 + temperature_offset_tenths + simulation_noise()); //Nhiet do tang tu 28.0 len khoang 34.0 C roi giam
+  *humidity_tenths = (uint16_t)(SIMULATION_HUMIDITY_BASE_TENTHS - wave*3 + simulation_noise()); //Do am giam tu 65.0 xuong khoang 56.0 % roi tang
+} //Het ham simulation_read
+#endif
 static void read_dht22(void){ //Doc DHT22, loc, gui len PC, cap nhat LCD va BLE
   dht22_data_t dht22_data; //Ket qua do
   int16_t temperature_filtered; //Nhiet do sau loc, x10
   uint16_t humidity_filtered; //Do am sau loc, x10
 
+#if SENSOR_SIMULATION_ENABLED
+  simulation_read(&dht22_data.temperature_tenths, &dht22_data.humidity_tenths, 0); //Che do gia lap: khong doc cam bien
+#else
   if (dht22_read(&dht22_data)!=SL_STATUS_OK){ //Doc loi (khong tra loi hoac sai checksum)
     display_values.dht22_valid = false; //LCD hien "Not available"
     ble_advertising_set_dht22(false, 0, 0); //Bao ben nhan BLE la DHT22 loi
     uart_protocol_send_error("DHT22 READ FAILED");
     return;
   } //Het kiem tra doc
+#endif
   temperature_filtered = (int16_t)moving_average_add(&dht22_temperature_filter, dht22_data.temperature_tenths); //Loc nhiet do
   humidity_filtered = (uint16_t)moving_average_add(&dht22_humidity_filter, dht22_data.humidity_tenths); //Loc do am
-  uart_protocol_send_data(measurement_sequence, "DHT22", temperature_filtered, humidity_filtered); //Gui gia tri da loc kem so thu tu
+  uart_protocol_send_data(measurement_sequence, DHT22_SENSOR_NAME, temperature_filtered, humidity_filtered); //Gui gia tri da loc kem so thu tu
   ble_advertising_set_dht22(true, temperature_filtered, humidity_filtered); //Ghi vao goi, chua phat, cho AHT20 xong moi phat
   display_values.dht22_valid = true; //Cap nhat gia tri cho LCD
   display_values.dht22_temperature_tenths = temperature_filtered;
@@ -123,14 +146,19 @@ static void read_aht20_result(void){ //Doc ket qua AHT20 sau khi du 80 ms
   int16_t temperature_filtered; //Nhiet do sau loc, x10
   uint16_t humidity_filtered; //Do am sau loc, x10
 
+#if SENSOR_SIMULATION_ENABLED
+  simulation_read(&aht20_data.temperature_tenths, &aht20_data.humidity_tenths, SIMULATION_AHT20_OFFSET_TENTHS); //Che do gia lap: khong dung I2C
+  status = SL_STATUS_OK; //Gia lap luon thanh cong
+#else
   status = aht20_read_result(&aht20_data); //Doc 7 byte, kiem tra CRC
+#endif
   if (status!=SL_STATUS_OK){
     handle_aht20_failure(status);
     return;
   } //Het kiem tra doc
   temperature_filtered = (int16_t)moving_average_add(&aht20_temperature_filter, aht20_data.temperature_tenths); //Loc nhiet do
   humidity_filtered = (uint16_t)moving_average_add(&aht20_humidity_filter, aht20_data.humidity_tenths); //Loc do am
-  uart_protocol_send_data(measurement_sequence, "AHT20", temperature_filtered, humidity_filtered); //Cung so thu tu voi DHT22 cua chu ky nay
+  uart_protocol_send_data(measurement_sequence, AHT20_SENSOR_NAME, temperature_filtered, humidity_filtered); //Cung so thu tu voi DHT22 cua chu ky nay
   ble_advertising_set_aht20(true, temperature_filtered, humidity_filtered); //Ghi vao goi
   ble_advertising_commit(); //Du 2 cam bien, phat goi cua chu ky nay
   display_values.aht20_valid = true; //Cap nhat gia tri cho LCD
@@ -153,6 +181,8 @@ static void run_measurement_cycle(void){ //1 chu ky do: DHT22 doc ngay, AHT20 ra
   if (!aht20_enabled()){ //PC tat AHT20
     ble_advertising_set_aht20(false, 0, 0);
     ble_advertising_commit(); //Phat goi ngay voi rieng DHT22
+  } else if (SENSOR_SIMULATION_ENABLED){ //Che do gia lap: tao so do AHT20 ngay, khong ra lenh qua I2C
+    read_aht20_result();
   } else if (aht20_available){ //AHT20 dang hoat dong
     status = aht20_start_measurement(); //Chi ra lenh do, 80 ms sau moi doc
     if (status!=SL_STATUS_OK){
@@ -272,6 +302,9 @@ SL_WEAK void app_init(void){
   } else {
     uart_protocol_send_error("CRYPTO SELF TEST FAILED"); //Thuong do chua cai component CCM
   } //Het kiem tra ma hoa
+#if SENSOR_SIMULATION_ENABLED
+  uart_protocol_send_status("SENSOR SIMULATION ENABLED"); //Bao PC so do la gia
+#endif
   ble_advertising_init(); //Doc bo dem bao mat tu flash
   sl_sleeptimer_delay_millisecond(AHT20_POWER_UP_MILLISECONDS); //Cho AHT20 on dinh sau khi cap nguon
   try_initialize_aht20(); //Thu khoi tao AHT20, chua cam thi van chay tiep voi DHT22
