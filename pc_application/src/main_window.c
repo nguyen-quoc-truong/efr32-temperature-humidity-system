@@ -1817,6 +1817,7 @@ static void handle_board_message(const protocol_line_t *parsed, const char *line
   if ((parsed->type==PROTOCOL_LINE_STATUS) && (strcmp(parsed->message, PROTOCOL_STATUS_SENSOR_NODE_RESTARTED)==0)){ //mesh_server thay bo dem sensor_node nhay, khong tinh la mat goi
     set_status_text(STATUS_PART_BOARD, "Sensor node restarted"); //O trang thai board
     log_append(DIRECTION_INFORMATION, "Sensor node restarted (counted in Sensor restarts, not as lost packets)"); //Ghi log
+        reset_sequence_tracking(); //Bo dem sensor_node nhay toi khoang danh truoc moi, dong DATA tiep theo chi lam moc
     return; //Xong
   } //Het kiem tra SENSOR NODE RESTARTED
   if (parsed->type==PROTOCOL_LINE_STATUS){ //STATUS khac
