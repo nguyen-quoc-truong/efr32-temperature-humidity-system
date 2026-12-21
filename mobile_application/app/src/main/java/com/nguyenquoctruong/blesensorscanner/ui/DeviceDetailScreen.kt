@@ -88,11 +88,11 @@ import androidx.compose.ui.text.style.TextOverflow //Cat chu qua dai bang dau ba
 import androidx.compose.ui.unit.dp //Don vi kich thuoc
 import androidx.compose.ui.unit.sp //Don vi co chu
 import com.nguyenquoctruong.blesensorscanner.R //Tai nguyen cua app
-import com.nguyenquoctruong.blesensorscanner.data.AD_TYPE_COMPLETE_LOCAL_NAME //Loai AD ten day du
-import com.nguyenquoctruong.blesensorscanner.data.AD_TYPE_FLAGS //Loai AD Flags
-import com.nguyenquoctruong.blesensorscanner.data.AD_TYPE_MANUFACTURER_SPECIFIC_DATA //Loai AD nha san xuat
-import com.nguyenquoctruong.blesensorscanner.data.AD_TYPE_SHORTENED_LOCAL_NAME //Loai AD ten rut gon
-import com.nguyenquoctruong.blesensorscanner.data.AD_TYPE_TX_POWER_LEVEL //Loai AD cong suat phat
+import com.nguyenquoctruong.blesensorscanner.data.ADVERTISING_TYPE_COMPLETE_LOCAL_NAME //Loai AD ten day du
+import com.nguyenquoctruong.blesensorscanner.data.ADVERTISING_TYPE_FLAGS //Loai AD Flags
+import com.nguyenquoctruong.blesensorscanner.data.ADVERTISING_TYPE_MANUFACTURER_SPECIFIC_DATA //Loai AD nha san xuat
+import com.nguyenquoctruong.blesensorscanner.data.ADVERTISING_TYPE_SHORTENED_LOCAL_NAME //Loai AD ten rut gon
+import com.nguyenquoctruong.blesensorscanner.data.ADVERTISING_TYPE_TRANSMIT_POWER_LEVEL //Loai AD cong suat phat
 import com.nguyenquoctruong.blesensorscanner.data.AdvertisingStructure //Mot AD structure
 import com.nguyenquoctruong.blesensorscanner.data.CsvExporter //Xuat CSV
 import com.nguyenquoctruong.blesensorscanner.data.DeviceState //Trang thai thiet bi
@@ -217,7 +217,7 @@ fun DeviceDetailScreen( //Man hinh chi tiet 1 Sensor Node
                 IllustratedMessage(icon = Icons.Filled.ErrorOutline, iconDescription = stringResource(R.string.device_not_available), title = stringResource(R.string.device_not_available), message = stringResource(R.string.empty_list_hint), modifier = Modifier.padding(top = 48.dp)) //Thong bao
                 return@Column //Khong ve gi them
             } //Het if khong co thiet bi
-            when (val packet = device.latestAdvertisement){ //Goi moi nhat quyet dinh noi dung, nen board doi che do thi man hinh tu doi theo
+            when (val packet = device.latestAdvertisement){ //Noi dung theo loai goi moi nhat
                 is EncryptedSensorAdvertisement -> EncryptedPacketDetail(device = device, packet = packet, rssiHistory = rssiPoints, nowMillis = nowMillis) //Goi ma hoa: bo dem, canh bao va hex, khong co do thi nhiet do
                 is UnknownSensorAdvertisement -> UnknownPacketDetail(device = device, packet = packet, rssiHistory = rssiPoints, nowMillis = nowMillis) //Goi la: chi co RSSI va du lieu tho
                 else -> { //Goi thuong
@@ -273,7 +273,7 @@ fun DashboardCard(modifier: Modifier = Modifier, content: @Composable () -> Unit
 } //Het ham DashboardCard
 
 @Composable //Ham giao dien
-private fun GaugeRow(device: DeviceState){ //2 gauge nhiet do va do am canh nhau, lay DHT22, DHT22 loi thi lay AHT20
+private fun GaugeRow(device: DeviceState){ //2 gauge, uu tien DHT22, loi thi lay AHT20
     val advertisement = device.plainAdvertisement //Du lieu cam bien moi nhat
     val useDht22 = advertisement?.dht22!=null //DHT22 hop le thi uu tien DHT22
     val reading = advertisement?.primaryReading //So do cua cam bien nguon
@@ -403,7 +403,7 @@ private fun humidityRangeItem(sensorName: String, statistics: SensorStatistics, 
 } //Het ham humidityRangeItem
 
 @Composable //Ham giao dien
-private fun ComparisonCard(device: DeviceState){ //The so sanh 2 cam bien: trang thai, do lech hien tai va trung binh (DHT22 tru AHT20)
+private fun ComparisonCard(device: DeviceState){ //The so sanh, do lech la DHT22 tru AHT20
     val advertisement = device.plainAdvertisement //Du lieu moi nhat
     val dht22 = advertisement?.dht22 //So do DHT22 hien tai
     val aht20 = advertisement?.aht20 //So do AHT20 hien tai
@@ -486,9 +486,9 @@ private fun RawDataSheet(device: DeviceState, onDismiss: () -> Unit){ //Bottom s
                         Text(text = coloredHex, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 26.sp), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(12.dp)) //Hex font monospace, moi structure 1 mau nen
                     } //Het SelectionContainer
                 } //Het Surface hex
-                Text(text = stringResource(R.string.ad_table_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) //Tieu de bang giai ma
+                Text(text = stringResource(R.string.structure_table_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) //Tieu de bang giai ma
                 if (structures.isEmpty()){ //Chua co goi nao
-                    Text(text = stringResource(R.string.ad_no_data), style = MaterialTheme.typography.bodyMedium) //Thong bao
+                    Text(text = stringResource(R.string.structure_no_data), style = MaterialTheme.typography.bodyMedium) //Thong bao
                 } //Het if rong
                 structures.forEachIndexed{ index, structure -> //Moi structure 1 o
                     StructureRow(structure = structure, color = StructureColors[index%StructureColors.size]) //Dung dung mau cua doan hex tuong ung
@@ -541,7 +541,7 @@ private fun sensorPacketOf(structure: AdvertisingStructure): SensorAdvertisement
 } //Het ham sensorPacketOf
 
 @Composable //Ham giao dien
-private fun EncryptedFieldTable(packet: EncryptedSensorAdvertisement, data: ByteArray, color: Color){ //Bang tung truong cua goi ma hoa: cong ty, header, bo dem, ban ma, tag
+private fun EncryptedFieldTable(packet: EncryptedSensorAdvertisement, data: ByteArray, color: Color){ //Bang tung truong cua goi ma hoa
     val sensorData = data.copyOfRange(2, data.size) //Bo 2 byte cong ty
     val header = sensorData[SensorAdvertisementParser.HEADER_INDEX].toInt() and 0xFF //Header 0x81
     val counterBytes = sensorData.copyOfRange(SensorAdvertisementParser.ENCRYPTED_COUNTER_INDEX, SensorAdvertisementParser.CIPHERTEXT_INDEX) //4 byte bo dem
@@ -556,7 +556,7 @@ private fun EncryptedFieldTable(packet: EncryptedSensorAdvertisement, data: Byte
 } //Het ham EncryptedFieldTable
 
 @Composable //Ham giao dien
-private fun PlainFieldTable(data: ByteArray, color: Color){ //Bang tung truong cua manufacturer data: cong ty, co, DHT22, AHT20, bo dem
+private fun PlainFieldTable(data: ByteArray, color: Color){ //Bang tung truong cua goi thuong
     val sensorData = data.copyOfRange(2, data.size) //Bo 2 byte cong ty, con lai giong getManufacturerSpecificData
     val flags = sensorData[SensorAdvertisementParser.FLAGS_INDEX].toInt() and 0xFF //Byte co trang thai
     val dht22Valid = (flags and SensorAdvertisementParser.FLAG_DHT22_VALID)!=0 //Bit 0
@@ -622,40 +622,40 @@ private fun StructureTag(text: String, color: Color){ //Nhan nho dang vien thuoc
 private fun advertisingStructureMeaning(structure: AdvertisingStructure): String{ //Giai thich y nghia 1 AD structure
     val data = structure.data //Cac byte gia tri
     return when (structure.type){ //Xet loai AD
-        AD_TYPE_FLAGS -> { //Flags
+        ADVERTISING_TYPE_FLAGS -> { //Flags
             if (data.isEmpty()){ //Thieu byte gia tri
-                stringResource(R.string.ad_other, structure.type) //Chi ghi loai
+                stringResource(R.string.structure_other, structure.type) //Chi ghi loai
             } else { //Du byte
                 val flags = data[0].toInt() and 0xFF //Gia tri Flags
                 if (flags==FLAGS_GENERAL_DISCOVERABLE){ //Dung gia tri firmware dat
-                    stringResource(R.string.ad_flags_general_discoverable, flags) //Kem giai thich
+                    stringResource(R.string.structure_flags_general_discoverable, flags) //Kem giai thich
                 } else { //Gia tri khac
-                    stringResource(R.string.ad_flags, flags) //Chi ghi gia tri
+                    stringResource(R.string.structure_flags, flags) //Chi ghi gia tri
                 } //Het if 0x06
             } //Het if thieu byte
         } //Het nhanh Flags
-        AD_TYPE_COMPLETE_LOCAL_NAME -> stringResource(R.string.ad_complete_local_name, String(data, Charsets.UTF_8)) //Ten day du
-        AD_TYPE_SHORTENED_LOCAL_NAME -> stringResource(R.string.ad_shortened_local_name, String(data, Charsets.UTF_8)) //Ten rut gon
-        AD_TYPE_TX_POWER_LEVEL -> { //Cong suat phat
+        ADVERTISING_TYPE_COMPLETE_LOCAL_NAME -> stringResource(R.string.structure_complete_local_name, String(data, Charsets.UTF_8)) //Ten day du
+        ADVERTISING_TYPE_SHORTENED_LOCAL_NAME -> stringResource(R.string.structure_shortened_local_name, String(data, Charsets.UTF_8)) //Ten rut gon
+        ADVERTISING_TYPE_TRANSMIT_POWER_LEVEL -> { //Cong suat phat
             if (data.isEmpty()){ //Thieu byte gia tri
-                stringResource(R.string.ad_other, structure.type) //Chi ghi loai
+                stringResource(R.string.structure_other, structure.type) //Chi ghi loai
             } else { //Du byte
-                stringResource(R.string.ad_tx_power_level, data[0].toInt()) //Byte co dau, don vi dBm
+                stringResource(R.string.structure_transmit_power_level, data[0].toInt()) //Byte co dau, don vi dBm
             } //Het if thieu byte
         } //Het nhanh TX Power
-        AD_TYPE_MANUFACTURER_SPECIFIC_DATA -> { //Du lieu nha san xuat
+        ADVERTISING_TYPE_MANUFACTURER_SPECIFIC_DATA -> { //Du lieu nha san xuat
             if (data.size<2){ //Thieu ma cong ty
-                stringResource(R.string.ad_other, structure.type) //Chi ghi loai
+                stringResource(R.string.structure_other, structure.type) //Chi ghi loai
             } else { //Du ma cong ty
                 val company = SensorAdvertisementParser.readUInt16LittleEndian(data, 0) //Ma cong ty little-endian
                 when (val packet = sensorPacketOf(structure)){ //Loai goi Sensor Node
-                    is PlainSensorAdvertisement -> stringResource(R.string.ad_manufacturer_sensor, company, packet.statusFlags, packet.counter) //Goi thuong: co va bo dem, tung truong nam trong bang ben duoi
-                    is EncryptedSensorAdvertisement -> stringResource(R.string.ad_manufacturer_encrypted, company, packet.counter) //Goi ma hoa: chi doc duoc bo dem
-                    is UnknownSensorAdvertisement -> stringResource(R.string.ad_manufacturer_unknown, company, packet.header) //Goi la: ghi header
-                    null -> stringResource(R.string.ad_manufacturer_other, company) //Cong ty khac hoac khong giai ma duoc
+                    is PlainSensorAdvertisement -> stringResource(R.string.structure_manufacturer_sensor, company, packet.statusFlags, packet.counter) //Goi thuong: co va bo dem, tung truong nam trong bang ben duoi
+                    is EncryptedSensorAdvertisement -> stringResource(R.string.structure_manufacturer_encrypted, company, packet.counter) //Goi ma hoa: chi doc duoc bo dem
+                    is UnknownSensorAdvertisement -> stringResource(R.string.structure_manufacturer_unknown, company, packet.header) //Goi la: ghi header
+                    null -> stringResource(R.string.structure_manufacturer_other, company) //Cong ty khac hoac khong giai ma duoc
                 } //Het when loai goi
             } //Het if thieu ma cong ty
         } //Het nhanh Manufacturer
-        else -> stringResource(R.string.ad_other, structure.type) //Loai khac
+        else -> stringResource(R.string.structure_other, structure.type) //Loai khac
     } //Het when loai AD
 } //Het ham advertisingStructureMeaning

@@ -66,7 +66,7 @@ import java.time.ZoneId //Mui gio cua may
 import java.time.format.DateTimeFormatter //Dinh dang gio phut giay
 import kotlin.math.abs //Gia tri tuyet doi de tim diem gan nhat
 
-data class ChartPoint(val timeMillis: Long, val value: Double?) //Mot diem tren do thi: thoi gian va gia tri, null la thieu du lieu (duong bi ngat tai do)
+data class ChartPoint(val timeMillis: Long, val value: Double?) //Diem do thi, gia tri null lam ngat duong
 
 enum class ChartAxis{ //Truc Y ma duong do thi dung
     LEFT, //Truc ben trai
@@ -78,7 +78,7 @@ data class ChartSeries( //Mot duong tren do thi
     val color: Color, //Mau duong
     val points: List<ChartPoint>, //Cac diem theo thu tu thoi gian
     val axis: ChartAxis = ChartAxis.LEFT, //Truc Y su dung
-    val dashed: Boolean = false, //Ve net dut (dung cho AHT20), net dut khong to vung duoi duong cho do roi
+    val dashed: Boolean = false, //Net dut, khong to vung duoi duong
     val valueFormatter: (Double) -> String = { value -> "%.1f".format(value) } //Dinh dang gia tri trong tooltip
 ){ //Bat dau than lop ChartSeries
     val validPoints: List<ChartPoint> //Cac diem co gia tri
@@ -390,7 +390,7 @@ private fun LineChartPreview(){ //Ban xem truoc do thi 4 duong nhiet do va do am
     } //Het theme
 } //Het ham LineChartPreview
 
-fun sensorChartPoints(history: List<SensorHistoryPoint>, valueOf: (SensorHistoryPoint) -> Double?): List<ChartPoint>{ //Doi lich su thanh diem do thi, them diem null de ngat duong o doan board phat goi ma hoa
+fun sensorChartPoints(history: List<SensorHistoryPoint>, valueOf: (SensorHistoryPoint) -> Double?): List<ChartPoint>{ //Diem do thi, chen null o doan goi ma hoa
     return history.flatMap{ point -> //Moi diem lich su thanh 1 hoac 2 diem do thi
         val chartPoint = ChartPoint(point.timeMillis, valueOf(point)) //Diem that
         if (point.afterInterruption){ listOf(ChartPoint(point.timeMillis, null), chartPoint) } else { listOf(chartPoint) } //Diem null dung truoc de ngat duong
@@ -398,7 +398,7 @@ fun sensorChartPoints(history: List<SensorHistoryPoint>, valueOf: (SensorHistory
 } //Het ham sensorChartPoints
 
 @Composable //Ham giao dien
-fun sensorHistorySeries(history: List<SensorHistoryPoint>): List<ChartSeries>{ //Tao 4 duong: nhiet do va do am cua DHT22 (net lien) va AHT20 (net dut), cung mau theo dai luong
+fun sensorHistorySeries(history: List<SensorHistoryPoint>): List<ChartSeries>{ //4 duong: DHT22 net lien, AHT20 net dut
     val dht22Name = stringResource(R.string.sensor_dht22) //Ten DHT22
     val aht20Name = stringResource(R.string.sensor_aht20) //Ten AHT20
     val temperatureFormat = stringResource(R.string.sensor_temperature_value) //Dinh dang tooltip nhiet do

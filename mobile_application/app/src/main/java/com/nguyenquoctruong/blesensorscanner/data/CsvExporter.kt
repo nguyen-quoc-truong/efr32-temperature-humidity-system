@@ -77,7 +77,7 @@ object CsvExporter{ //Xuat lich su cam bien ra file CSV va chia se
         return builder.toString() //Tra ve noi dung
     } //Het ham buildCsv
 
-    fun writeCsvFile(context: Context, points: List<SensorHistoryPoint>, encryptedPoints: List<EncryptedHistoryPoint>): File{ //Ghi file cacheDir/exports/sensor_node_<thoi gian>.csv, co the nem IOException
+    fun writeCsvFile(context: Context, points: List<SensorHistoryPoint>, encryptedPoints: List<EncryptedHistoryPoint>): File{ //Ghi file CSV vao cacheDir/exports, co the nem IOException
         val directory = File(context.cacheDir, EXPORT_DIRECTORY) //Thu muc xuat
         directory.mkdirs() //Tao thu muc neu chua co
         val fileName = "sensor_node_" + formatTime(System.currentTimeMillis(), FILE_TIME_FORMATTER) + ".csv" //Ten file theo thoi diem xuat

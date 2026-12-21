@@ -39,7 +39,7 @@ fun performLightHaptic(view: View, success: Boolean){ //Rung nhe: CONFIRM khi th
 } //Het ham performLightHaptic
 
 @Composable //Ham giao dien
-fun AnimatedNumber( //So do doi gia tri bang hieu ung cuon len xuong, tu co chu de khong bi cat khi phong to chu he thong
+fun AnimatedNumber( //So cuon len xuong khi doi, tu co chu cho vua
     value: Double, //Gia tri so de biet tang hay giam
     text: String, //Chu da dinh dang de hien thi
     style: TextStyle, //Kieu chu, fontSize la co lon nhat
@@ -55,7 +55,7 @@ fun AnimatedNumber( //So do doi gia tri bang hieu ung cuon len xuong, tu co chu 
             (slideInVertically(animationSpec = tween(ROLL_DURATION_MILLIS)){ fullHeight -> direction*fullHeight/2 } + fadeIn(animationSpec = tween(ROLL_DURATION_MILLIS))) togetherWith (slideOutVertically(animationSpec = tween(ROLL_DURATION_MILLIS)){ fullHeight -> -direction*fullHeight/2 } + fadeOut(animationSpec = tween(ROLL_DURATION_MILLIS/2))) using SizeTransform(clip = true) //So moi truot vao, so cu truot ra, cat phan tran khung
         }, //Het transitionSpec
         contentAlignment = Alignment.BottomStart, //Giu chan so thang hang voi don vi
-        label = "animatedNumber" //Ten de debug
+        label = "animatedNumber" //Ten hieu ung
     ){ frame -> //Noi dung cua tung khung
         AutoSizeText(text = frame.text, style = style, color = color, minimumFontSize = minimumFontSize) //Chu tu co
     } //Het AnimatedContent

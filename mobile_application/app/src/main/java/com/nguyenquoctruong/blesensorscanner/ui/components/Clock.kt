@@ -11,7 +11,7 @@ import com.nguyenquoctruong.blesensorscanner.ui.ScannerViewModel //Lay nguong ng
 import kotlinx.coroutines.delay //Cho khong chan luong
 
 @Composable //Ham giao dien
-fun rememberNowMillis(): Long{ //Dong ho tu cap nhat moi giay de "Last seen" va "Out of range" thay doi
+fun rememberNowMillis(): Long{ //Dong ho cap nhat moi giay
     var nowMillis by remember{ mutableLongStateOf(System.currentTimeMillis()) } //Thoi gian hien tai
     LaunchedEffect(Unit){ //Coroutine song cung man hinh
         while (true){ //Lap toi khi man hinh bi huy

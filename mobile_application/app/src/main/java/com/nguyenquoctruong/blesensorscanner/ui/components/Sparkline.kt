@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke //Kieu net ve
 import androidx.compose.ui.unit.dp //Don vi kich thuoc
 import kotlin.math.sqrt //Can bac hai cho dieu kien Fritsch-Carlson
 
-fun smoothPath(points: List<Offset>): Path{ //Duong cong monotone cubic (Fritsch-Carlson): muot qua tung diem va khong vot qua gia tri that
+fun smoothPath(points: List<Offset>): Path{ //Noi suy Fritsch-Carlson, khong vot qua gia tri that
     val path = Path() //Duong ket qua
     if (points.isEmpty()){ //Khong co diem
         return path //Duong rong

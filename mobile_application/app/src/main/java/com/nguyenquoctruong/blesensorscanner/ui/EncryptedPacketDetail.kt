@@ -52,7 +52,7 @@ import java.time.format.DateTimeFormatter //Dinh dang gio phut giay
 private val PACKET_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss") //Dinh dang thoi diem nhan goi
 
 @Composable //Ham giao dien
-fun EncryptedPacketDetail(device: DeviceState, packet: EncryptedSensorAdvertisement, rssiHistory: List<Pair<Long, Int>>, nowMillis: Long){ //Noi dung man hinh chi tiet khi board phat goi ma hoa, khong co do thi nhiet do
+fun EncryptedPacketDetail(device: DeviceState, packet: EncryptedSensorAdvertisement, rssiHistory: List<Pair<Long, Int>>, nowMillis: Long){ //Chi tiet goi ma hoa, khong co do thi nhiet do
     val statistics = device.encryptedStatistics //Thong ke bo dem goi ma hoa
     val backwardsCounter = statistics.lastBackwardsCounter //Bo dem cua lan di lui gan nhat, null neu chua co
     val lastPacketTime = Instant.ofEpochMilli(device.lastSeenMillis).atZone(ZoneId.systemDefault()).format(PACKET_TIME_FORMATTER) //Gio nhan goi gan nhat

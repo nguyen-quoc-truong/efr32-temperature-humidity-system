@@ -16,12 +16,12 @@ import org.junit.Assert.assertNull //Ham kiem tra bang null
 import org.junit.Assert.assertTrue //Ham kiem tra dieu kien dung
 import org.junit.Test //Chu thich danh dau ham test
 
-class EncryptedAdvertisementTest{ //Kiem tra nhan dien goi ma hoa 31 byte cua Cau 3
+class EncryptedAdvertisementTest{ //Kiem tra nhan dien goi ma hoa
     private fun bytesOf(vararg values: Int): ByteArray{ //Tao mang byte tu cac so nguyen cho de viet
         return ByteArray(values.size){ index -> values[index].toByte() } //Doi tung so sang Byte
     } //Het ham bytesOf
 
-    private val samplePacket = bytesOf( //Goi ma hoa mau trong de bai, bo dem 16
+    private val samplePacket = bytesOf( //Goi ma hoa mau, bo dem 16
         0x02, 0x01, 0x06, //Flags
         0x08, 0x09, 0x53, 0x65, 0x6E, 0x73, 0x6F, 0x72, 0x53, //Ten "SensorS"
         0x12, 0xFF, 0xFF, 0xFF, //Manufacturer data dai 18, cong ty 0xFFFF

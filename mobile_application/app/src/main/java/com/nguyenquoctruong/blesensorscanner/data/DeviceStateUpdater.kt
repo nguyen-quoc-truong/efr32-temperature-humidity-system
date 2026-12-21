@@ -1,18 +1,18 @@
 package com.nguyenquoctruong.blesensorscanner.data //Goi chua mo hinh du lieu
 
-private const val COUNTER_RESTART_THRESHOLD = 32_768 //Buoc nhay lon hon nua vong coi la board khoi dong lai, khong tinh mat goi
+private const val COUNTER_RESTART_THRESHOLD = 32_768 //Nhay qua nua vong la board khoi dong lai
 
 class DeviceUpdate( //Ket qua xu ly 1 lan nhan quang ba
     val device: DeviceState, //Trang thai moi cua thiet bi
     val sensorPoint: SensorHistoryPoint?, //Diem lich su so do can them, null neu khong co so do moi
-    val encryptedPoint: EncryptedHistoryPoint? //Diem lich su goi ma hoa can them, null neu goi trung hoac khong phai goi ma hoa
+    val encryptedPoint: EncryptedHistoryPoint? //Diem goi ma hoa can them, null neu goi trung
 ) //Het lop DeviceUpdate
 
-fun updateDeviceState( //Tinh trang thai moi tu trang thai cu va 1 goi, Kotlin thuan de unit test duoc viec doi che do PLAIN va SECURE
+fun updateDeviceState( //Tinh trang thai moi cua thiet bi tu 1 goi vua nhan
     previous: DeviceState?, //Trang thai cu, null neu lan dau thay thiet bi
     advertisement: ReceivedAdvertisement, //Goi vua nhan
     packet: SensorAdvertisement?, //Goi da nhan dien, null neu khong phai goi cua Sensor Node
-    scanStartMillis: Long //Moc bat dau phien quet, dung de khong tinh khoang nghi vao trung binh
+    scanStartMillis: Long //Moc bat dau quet, de bo khoang nghi
 ): DeviceUpdate{ //Bat dau than ham updateDeviceState
     val now = advertisement.timeMillis //Thoi diem nhan
     var newPacketCount = previous?.newPacketCount ?: 0 //So goi moi hien tai
@@ -26,7 +26,7 @@ fun updateDeviceState( //Tinh trang thai moi tu trang thai cu va 1 goi, Kotlin t
     var sensorPoint: SensorHistoryPoint? = null //Diem so do moi neu co
     var encryptedPoint: EncryptedHistoryPoint? = null //Diem goi ma hoa moi neu co
     if ((packet is PlainSensorAdvertisement) && (packet.counter!=lastCounter)){ //Goi thuong co bo dem doi la co lan do moi
-        if ((lastCounter!=null) && (!plainSequenceInterrupted)){ //Chuoi goi thuong lien tuc moi tinh mat goi, vi bo dem goi thuong van tang trong luc board phat goi ma hoa
+        if ((lastCounter!=null) && (!plainSequenceInterrupted)){ //Bo dem goi thuong van tang khi phat goi ma hoa
             val difference = SensorAdvertisementParser.counterDifference(lastCounter, packet.counter) //Buoc nhay, xu ly quay vong
             if ((difference>1) && (difference<COUNTER_RESTART_THRESHOLD)){ //Nhay hon 1 buoc la co goi bi mat
                 lostPacketCount += difference - 1 //Cong so goi bi bo qua
@@ -62,7 +62,7 @@ fun updateDeviceState( //Tinh trang thai moi tu trang thai cu va 1 goi, Kotlin t
         encryptedPoint = EncryptedHistoryPoint(now, packet.counter, advertisement.rssi) //Luu ca goi di lui de xem lai trong CSV
     } //Het if loai goi
     if ((packet is EncryptedSensorAdvertisement) || (packet is UnknownSensorAdvertisement)){ //Goi khong doc duoc so do
-        plainSequenceInterrupted = true //Danh dau de goi thuong tiep theo khong tinh mat goi va ngat duong do thi
+        plainSequenceInterrupted = true //Goi thuong tiep theo khong tinh mat goi
     } //Het if goi khong doc duoc so do
     var intervalSumMillis = previous?.intervalSumMillis ?: 0L //Tong khoang thoi gian
     var intervalCount = previous?.intervalCount ?: 0 //So khoang thoi gian
@@ -75,7 +75,7 @@ fun updateDeviceState( //Tinh trang thai moi tu trang thai cu va 1 goi, Kotlin t
         name = advertisement.deviceName ?: previous?.name, //Goi scan response co the khong co ten, giu ten cu
         rssi = advertisement.rssi, //RSSI moi
         lastSeenMillis = now, //Lan cuoi thay
-        latestAdvertisement = packet ?: previous?.latestAdvertisement, //Doi kieu hien thi theo goi moi nhat, goi khong co du lieu 0xFFFF thi giu goi cu
+        latestAdvertisement = packet ?: previous?.latestAdvertisement, //Goi khong co du lieu 0xFFFF thi giu goi cu
         rawBytes = advertisement.bytes.toList(), //Goi tho moi nhat
         advertisementCount = (previous?.advertisementCount ?: 0) + 1, //Dem lan nhan quang ba
         newPacketCount = newPacketCount, //So goi moi

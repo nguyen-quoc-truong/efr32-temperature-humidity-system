@@ -1,37 +1,16 @@
 package com.nguyenquoctruong.blesensorscanner.data //Goi chua mo hinh du lieu
 
-const val AD_TYPE_FLAGS = 0x01 //Loai AD: Flags
-const val AD_TYPE_SHORTENED_LOCAL_NAME = 0x08 //Loai AD: ten rut gon
-const val AD_TYPE_COMPLETE_LOCAL_NAME = 0x09 //Loai AD: ten day du
-const val AD_TYPE_TX_POWER_LEVEL = 0x0A //Loai AD: cong suat phat
-const val AD_TYPE_MANUFACTURER_SPECIFIC_DATA = 0xFF //Loai AD: du lieu nha san xuat
+const val ADVERTISING_TYPE_FLAGS = 0x01 //Loai AD: Flags
+const val ADVERTISING_TYPE_SHORTENED_LOCAL_NAME = 0x08 //Loai AD: ten rut gon
+const val ADVERTISING_TYPE_COMPLETE_LOCAL_NAME = 0x09 //Loai AD: ten day du
+const val ADVERTISING_TYPE_TRANSMIT_POWER_LEVEL = 0x0A //Loai AD: cong suat phat
+const val ADVERTISING_TYPE_MANUFACTURER_SPECIFIC_DATA = 0xFF //Loai AD: du lieu nha san xuat
 
 class AdvertisingStructure( //Mot AD structure dang length-type-value trong goi quang ba
     val length: Int, //Byte do dai, tinh ca byte type
     val type: Int, //Byte loai AD
     val data: ByteArray //Cac byte gia tri, dai length - 1
-){ //Bat dau than lop AdvertisingStructure
-    override fun equals(other: Any?): Boolean{ //So sanh theo noi dung mang thay vi theo dia chi
-        if (this===other){ //Cung mot doi tuong
-            return true //Chac chan bang nhau
-        } //Het if cung doi tuong
-        if (other !is AdvertisingStructure){ //Khac kieu
-            return false //Khong the bang nhau
-        } //Het if khac kieu
-        return (length==other.length) && (type==other.type) && (data.contentEquals(other.data)) //So sanh tung truong
-    } //Het ham equals
-
-    override fun hashCode(): Int{ //Ma bam phai khop voi equals
-        var result = length //Bat dau tu do dai
-        result = 31*result + type //Tron them loai AD
-        result = 31*result + data.contentHashCode() //Tron them noi dung mang
-        return result //Tra ve ma bam
-    } //Het ham hashCode
-
-    override fun toString(): String{ //Chuoi de doc khi debug va khi test that bai
-        return "AdvertisingStructure(length=$length, type=$type, data=${toHexString(data)})" //In ra dang hex
-    } //Het ham toString
-} //Het lop AdvertisingStructure
+) //Het lop AdvertisingStructure
 
 fun parseAdvertisingStructures(bytes: ByteArray): List<AdvertisingStructure>{ //Tach goi quang ba thanh cac AD structure, khong doc vuot mang
     val structures = mutableListOf<AdvertisingStructure>() //Danh sach ket qua
@@ -53,9 +32,9 @@ fun parseAdvertisingStructures(bytes: ByteArray): List<AdvertisingStructure>{ //
     return structures //Tra ve danh sach structure
 } //Het ham parseAdvertisingStructures
 
-fun manufacturerDataFromStructures(structures: List<AdvertisingStructure>, companyIdentifier: Int): ByteArray?{ //Lay du lieu nha san xuat da bo ma cong ty, giong getManufacturerSpecificData cua Android
+fun manufacturerDataFromStructures(structures: List<AdvertisingStructure>, companyIdentifier: Int): ByteArray?{ //Du lieu nha san xuat, da bo 2 byte ma cong ty
     for (structure in structures){ //Duyet tung structure
-        if ((structure.type==AD_TYPE_MANUFACTURER_SPECIFIC_DATA) && (structure.data.size>=2)){ //Dung loai va du 2 byte ma cong ty
+        if ((structure.type==ADVERTISING_TYPE_MANUFACTURER_SPECIFIC_DATA) && (structure.data.size>=2)){ //Dung loai va du 2 byte ma cong ty
             val company = SensorAdvertisementParser.readUInt16LittleEndian(structure.data, 0) //Ma cong ty little-endian
             if (company==companyIdentifier){ //Dung cong ty can tim
                 return structure.data.copyOfRange(2, structure.data.size) //Bo 2 byte ma cong ty
@@ -65,7 +44,7 @@ fun manufacturerDataFromStructures(structures: List<AdvertisingStructure>, compa
     return null //Khong tim thay
 } //Het ham manufacturerDataFromStructures
 
-fun trimAdvertisingPadding(bytes: ByteArray): ByteArray{ //Cat cac byte 0 dem thua o cuoi scanRecord, giu nguyen byte 0 nam trong du lieu that
+fun trimAdvertisingPadding(bytes: ByteArray): ByteArray{ //Cat byte dem sau AD structure cuoi cung
     var end = 0 //Vi tri sau byte cuoi cua structure hop le cuoi cung
     var index = 0 //Vi tri byte length dang xet
     while (index<bytes.size){ //Con byte de doc

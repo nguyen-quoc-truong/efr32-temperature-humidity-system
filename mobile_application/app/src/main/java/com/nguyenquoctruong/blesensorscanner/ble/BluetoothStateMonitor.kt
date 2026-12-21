@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow //Luong trang thai co the ghi
 import kotlinx.coroutines.flow.StateFlow //Luong trang thai chi doc
 import kotlinx.coroutines.flow.asStateFlow //Doi luong ghi thanh chi doc
 
-fun isLocationRequiredForScan(): Boolean{ //Android 11 (API 30) tro xuong can bat Location va quyen vi tri moi quet duoc
+fun isLocationRequiredForScan(): Boolean{ //Android 11 tro xuong phai bat Location moi quet duoc
     return Build.VERSION.SDK_INT<=Build.VERSION_CODES.R //So sanh voi API 30
 } //Het ham isLocationRequiredForScan
 

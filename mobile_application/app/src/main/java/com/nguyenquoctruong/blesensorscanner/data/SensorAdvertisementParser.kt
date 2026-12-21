@@ -1,6 +1,6 @@
 package com.nguyenquoctruong.blesensorscanner.data //Goi chua mo hinh du lieu
 
-object SensorAdvertisementParser{ //Bo giai ma du lieu nha san xuat, Kotlin thuan de chay unit test tren may tinh
+object SensorAdvertisementParser{ //Doc du lieu nha san xuat trong goi quang ba
     const val COMPANY_IDENTIFIER = 0xFFFF //Ma cong ty firmware dat trong goi quang ba
     const val MANUFACTURER_DATA_LENGTH = 11 //So byte toi thieu sau khi Android bo 2 byte ma cong ty
     const val COUNTER_MODULO = 65536 //Bo dem 16 bit nen quay vong sau 65535
@@ -12,10 +12,10 @@ object SensorAdvertisementParser{ //Bo giai ma du lieu nha san xuat, Kotlin thua
     const val AHT20_TEMPERATURE_INDEX = 5 //Vi tri byte thap nhiet do AHT20
     const val AHT20_HUMIDITY_INDEX = 7 //Vi tri byte thap do am AHT20
     const val COUNTER_INDEX = 9 //Vi tri byte thap bo dem chu ky do
-    const val ENCRYPTED_FLAG = 0x80 //Bit 7 cua header bang 1 la goi ma hoa, goi thuong chi co gia tri 0..3
+    const val ENCRYPTED_FLAG = 0x80 //Bit 7 bang 1 la goi ma hoa
     const val FORMAT_VERSION_MASK = 0x7F //Bit 0-6 cua header la phien ban dinh dang
     const val ENCRYPTED_FORMAT_VERSION = 1 //Phien ban goi ma hoa app hieu duoc, header day du la 0x81
-    const val ENCRYPTED_DATA_LENGTH = 15 //Goi ma hoa co dung 15 byte sau ma cong ty: header 1 + bo dem 4 + ban ma 6 + tag 4
+    const val ENCRYPTED_DATA_LENGTH = 15 //Header 1 + bo dem 4 + ban ma 6 + tag 4
     const val HEADER_INDEX = 0 //Goi ma hoa: vi tri header, trung vi tri byte co cua goi thuong
     const val ENCRYPTED_COUNTER_INDEX = 1 //Goi ma hoa: vi tri byte thap bo dem 32 bit
     const val CIPHERTEXT_INDEX = 5 //Goi ma hoa: vi tri ban ma
@@ -23,7 +23,7 @@ object SensorAdvertisementParser{ //Bo giai ma du lieu nha san xuat, Kotlin thua
     const val TAG_INDEX = 11 //Goi ma hoa: vi tri tag xac thuc
     const val TAG_LENGTH = 4 //Goi ma hoa: so byte tag xac thuc
 
-    fun parsePacket(data: ByteArray?): SensorAdvertisement?{ //Nhan dien va giai ma moi loai goi cua Sensor Node, null khi khong phai goi cua Sensor Node
+    fun parsePacket(data: ByteArray?): SensorAdvertisement?{ //Nhan dien loai goi, null neu khong phai Sensor Node
         if ((data==null) || (data.isEmpty())){ //Khong co du lieu nha san xuat 0xFFFF
             return null //Bo qua goi nay
         } //Het if khong co du lieu
@@ -43,7 +43,7 @@ object SensorAdvertisementParser{ //Bo giai ma du lieu nha san xuat, Kotlin thua
         ) //Het khoi tao EncryptedSensorAdvertisement
     } //Het ham parsePacket
 
-    fun parseManufacturerData(data: ByteArray?): PlainSensorAdvertisement?{ //Giai ma goi thuong 11 byte thanh du lieu cam bien, sai dinh dang hoac goi ma hoa thi tra ve null
+    fun parseManufacturerData(data: ByteArray?): PlainSensorAdvertisement?{ //Doc goi thuong, goi ma hoa hoac goi loi tra ve null
         if (data==null){ //Goi khong co du lieu nha san xuat 0xFFFF
             return null //Bo qua goi nay
         } //Het if kiem tra null

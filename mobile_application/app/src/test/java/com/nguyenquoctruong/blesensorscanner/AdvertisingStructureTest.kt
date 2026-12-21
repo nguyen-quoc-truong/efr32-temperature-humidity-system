@@ -1,8 +1,8 @@
 package com.nguyenquoctruong.blesensorscanner //Goi chua unit test
 
-import com.nguyenquoctruong.blesensorscanner.data.AD_TYPE_COMPLETE_LOCAL_NAME //Loai AD ten day du
-import com.nguyenquoctruong.blesensorscanner.data.AD_TYPE_FLAGS //Loai AD Flags
-import com.nguyenquoctruong.blesensorscanner.data.AD_TYPE_MANUFACTURER_SPECIFIC_DATA //Loai AD nha san xuat
+import com.nguyenquoctruong.blesensorscanner.data.ADVERTISING_TYPE_COMPLETE_LOCAL_NAME //Loai AD ten day du
+import com.nguyenquoctruong.blesensorscanner.data.ADVERTISING_TYPE_FLAGS //Loai AD Flags
+import com.nguyenquoctruong.blesensorscanner.data.ADVERTISING_TYPE_MANUFACTURER_SPECIFIC_DATA //Loai AD nha san xuat
 import com.nguyenquoctruong.blesensorscanner.data.ADVERTISING_PACKET_LENGTH //Do dai goi 31 byte
 import com.nguyenquoctruong.blesensorscanner.data.SensorAdvertisementParser //Bo giai ma du lieu cam bien
 import com.nguyenquoctruong.blesensorscanner.data.buildAdvertisingPacket //Ham tao goi cua demo mode
@@ -20,7 +20,7 @@ class AdvertisingStructureTest{ //Kiem tra ham tach AD structure voi goi 31 byte
         return ByteArray(values.size){ index -> values[index].toByte() } //Doi tung so sang Byte
     } //Het ham bytesOf
 
-    private val samplePacket = bytesOf( //Goi 31 byte giong firmware: DHT22 25.3/60.5, AHT20 25.1/61.2, bo dem 7
+    private val samplePacket = bytesOf( //DHT22 25.3/60.5, AHT20 25.1/61.2, bo dem 7
         0x02, 0x01, 0x06, //Flags
         0x0C, 0x09, 0x53, 0x65, 0x6E, 0x73, 0x6F, 0x72, 0x20, 0x4E, 0x6F, 0x64, 0x65, //Ten "Sensor Node"
         0x0E, 0xFF, 0xFF, 0xFF, //Manufacturer data dai 14, cong ty 0xFFFF
@@ -35,11 +35,11 @@ class AdvertisingStructureTest{ //Kiem tra ham tach AD structure voi goi 31 byte
         assertEquals(ADVERTISING_PACKET_LENGTH, samplePacket.size) //Goi mau dung 31 byte
         val structures = parseAdvertisingStructures(samplePacket) //Tach goi
         assertEquals(3, structures.size) //Co 3 structure
-        assertEquals(AD_TYPE_FLAGS, structures[0].type) //Structure 1 la Flags
+        assertEquals(ADVERTISING_TYPE_FLAGS, structures[0].type) //Structure 1 la Flags
         assertArrayEquals(bytesOf(0x06), structures[0].data) //Gia tri Flags la 0x06
-        assertEquals(AD_TYPE_COMPLETE_LOCAL_NAME, structures[1].type) //Structure 2 la ten day du
+        assertEquals(ADVERTISING_TYPE_COMPLETE_LOCAL_NAME, structures[1].type) //Structure 2 la ten day du
         assertEquals("Sensor Node", String(structures[1].data, Charsets.UTF_8)) //Ten dung
-        assertEquals(AD_TYPE_MANUFACTURER_SPECIFIC_DATA, structures[2].type) //Structure 3 la du lieu nha san xuat
+        assertEquals(ADVERTISING_TYPE_MANUFACTURER_SPECIFIC_DATA, structures[2].type) //Structure 3 la du lieu nha san xuat
         assertEquals(14, structures[2].length) //Do dai 14 byte
         val manufacturerData = manufacturerDataFromStructures(structures, SensorAdvertisementParser.COMPANY_IDENTIFIER) //Bo ma cong ty
         assertEquals(SensorAdvertisementParser.MANUFACTURER_DATA_LENGTH, manufacturerData!!.size) //Con 11 byte giong getManufacturerSpecificData
@@ -53,7 +53,7 @@ class AdvertisingStructureTest{ //Kiem tra ham tach AD structure voi goi 31 byte
     fun trailingZeros(){ //scanRecord.bytes cua Android thuong dem 0 toi 62 byte
         val padded = samplePacket + ByteArray(31) //Them 31 byte 0 o cuoi
         assertEquals(3, parseAdvertisingStructures(padded).size) //Van chi 3 structure, dung khi gap length 0
-        assertArrayEquals(samplePacket, trimAdvertisingPadding(padded)) //Cat phan dem xong phai ve dung goi goc, giu byte 0x00 cuoi cua bo dem
+        assertArrayEquals(samplePacket, trimAdvertisingPadding(padded)) //Giu byte 0x00 cuoi cua bo dem
     } //Het ham trailingZeros
 
     @Test //Danh dau ham test
@@ -61,7 +61,7 @@ class AdvertisingStructureTest{ //Kiem tra ham tach AD structure voi goi 31 byte
         val truncated = samplePacket.copyOfRange(0, 10) //Chi giu 10 byte dau
         val structures = parseAdvertisingStructures(truncated) //Khong duoc crash
         assertEquals(1, structures.size) //Chi con Flags la nguyen ven
-        assertEquals(AD_TYPE_FLAGS, structures[0].type) //Structure con lai la Flags
+        assertEquals(ADVERTISING_TYPE_FLAGS, structures[0].type) //Structure con lai la Flags
     } //Het ham truncatedPacket
 
     @Test //Danh dau ham test

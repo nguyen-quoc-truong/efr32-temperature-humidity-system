@@ -2,7 +2,7 @@ package com.nguyenquoctruong.blesensorscanner.data //Goi chua mo hinh du lieu
 
 const val ENCRYPTED_RATE_WINDOW_MILLIS = 60_000L //Cua so 1 phut de dem goi moi
 
-data class EncryptedPacketStatistics( //Theo doi bo dem cua goi ma hoa, dien thoai khong co khoa nen chi dua vao bo dem
+data class EncryptedPacketStatistics( //Theo doi bo dem goi ma hoa
     val lastCounter: Long? = null, //Bo dem cua goi gan nhat, dung de bo goi trung
     val highestCounter: Long? = null, //Bo dem lon nhat da thay
     val newPacketTimes: List<Long> = emptyList(), //Thoi diem nhan cac goi moi trong 1 phut gan nhat

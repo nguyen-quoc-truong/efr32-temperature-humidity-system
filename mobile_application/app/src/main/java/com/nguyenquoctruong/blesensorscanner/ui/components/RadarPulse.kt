@@ -31,10 +31,10 @@ fun RadarPulse( //Hieu ung radar: cac vong tron lan toa va mo dan khi dang quet
         initialValue = 0f, //Bat dau o tam
         targetValue = 1f, //Ket thuc o mep
         animationSpec = infiniteRepeatable(animation = tween(durationMillis = durationMillis, easing = LinearEasing), repeatMode = RepeatMode.Restart), //Lap lai tu dau
-        label = "radarProgress" //Ten de debug
+        label = "radarProgress" //Ten hieu ung
     ) //Het animateFloat
     val description = stringResource(R.string.scanning_description) //Mo ta cho trinh doc man hinh
-    Canvas(modifier = modifier.semantics{ contentDescription = description }){ //Vung ve, doc progress trong luc ve de chi ve lai ma khong tinh toan lai giao dien
+    Canvas(modifier = modifier.semantics{ contentDescription = description }){ //Doc progress khi ve de khong tinh lai giao dien
         val maximumRadius = size.minDimension/2 //Ban kinh lon nhat
         for (ring in 0 until ringCount){ //Ve tung vong
             val ringProgress = (progress.value + ring.toFloat()/ringCount)%1f //Moi vong lech pha deu nhau

@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity(){ //Activity duy nhat cua app
 
     override fun onCreate(savedInstanceState: Bundle?){ //Tao Activity
         super.onCreate(savedInstanceState) //Goi ham lop cha
-        enableEdgeToEdge() //Thanh trang thai va thanh dieu huong trong suot, Scaffold tu xu ly insets
+        enableEdgeToEdge() //Ve tran man hinh, Scaffold tu chua le he thong
         lifecycle.addObserver(LifecycleEventObserver{ _, event -> //Lang nghe vong doi Activity
             if (event==Lifecycle.Event.ON_START){ //App hien len man hinh
                 scannerViewModel.onAppForeground() //Quet lai neu truoc do dang quet
@@ -73,8 +73,8 @@ class MainActivity : ComponentActivity(){ //Activity duy nhat cua app
                 scannerViewModel.onAppBackground() //Dung quet de tiet kiem pin
             } //Het if su kien
         }) //Het addObserver
-        setContent { //Gan giao dien Compose
-            BleSensorScannerTheme { //Theme Material 3 tu dinh nghia, ho tro sang toi
+        setContent{ //Gan giao dien Compose
+            BleSensorScannerTheme{ //Theme Material 3 tu dinh nghia, ho tro sang toi
                 BleSensorScannerApp(viewModel = scannerViewModel) //Giao dien goc
             } //Het BleSensorScannerTheme
         } //Het setContent
@@ -128,7 +128,7 @@ fun BleSensorScannerApp(viewModel: ScannerViewModel){ //Chon man hinh can hien, 
             val direction = if (targetState.depth>=initialState.depth){ 1 } else { -1 } //Di sau vao thi truot tu phai, quay lai thi truot tu trai
             (slideInHorizontally(animationSpec = tween(SCREEN_TRANSITION_MILLIS)){ fullWidth -> direction*fullWidth/4 } + fadeIn(animationSpec = tween(SCREEN_TRANSITION_MILLIS))) togetherWith (slideOutHorizontally(animationSpec = tween(SCREEN_TRANSITION_MILLIS)){ fullWidth -> -direction*fullWidth/4 } + fadeOut(animationSpec = tween(SCREEN_TRANSITION_MILLIS/2))) //Truot ngang 1/4 man hinh va mo dan
         }, //Het transitionSpec
-        label = "screenTransition" //Ten de debug
+        label = "screenTransition" //Ten hieu ung
     ){ target -> //Man hinh dang ve
         saveableStateHolder.SaveableStateProvider(key = target.key){ //Giu vi tri cuon khi quay lai
             when (target){ //Ve man hinh tuong ung

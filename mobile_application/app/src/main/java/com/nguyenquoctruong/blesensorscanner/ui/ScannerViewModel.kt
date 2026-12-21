@@ -49,11 +49,11 @@ data class EnvironmentState( //Trang thai moi truong anh huong toi viec quet
 
 class ScannerViewModel(application: Application) : AndroidViewModel(application){ //Giu toan bo trang thai quet, song qua xoay man hinh
     companion object{ //Hang so cua ViewModel
-        const val MAX_HISTORY_POINTS = 300 //So diem lich su toi da moi loai
+        const val MAXIMUM_HISTORY_POINTS = 300 //So diem lich su toi da moi loai
         const val OUT_OF_RANGE_MILLIS = 10_000L //Qua 10 s khong thay goi la ngoai vung
         private const val TOGGLE_DEBOUNCE_MILLIS = 2_000L //Chan bam Start/Stop lien tuc trong 2 s
         private const val SCAN_LIMIT_WINDOW_MILLIS = 30_000L //Cua so 30 s cua gioi han Android
-        private const val MAX_SCAN_STARTS = 5 //Android chi cho bat quet 5 lan trong 30 s
+        private const val MAXIMUM_SCAN_STARTS = 5 //Android chi cho bat quet 5 lan trong 30 s
         private const val DEMO_INTERVAL_MILLIS = 1_000L //Demo phat 1 goi moi 1 s giong chu ky quang ba mac dinh
         private const val PUBLISH_DELAY_MILLIS = 200L //Gom cap nhat giao dien toi da 5 lan moi giay
     } //Het companion object
@@ -95,7 +95,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     private var lastToggleMillis = 0L //Lan cuoi bam Start/Stop, dung de chong bam lien tuc
     private val scanStartTimes = ArrayDeque<Long>() //Cac lan bat quet trong 30 s gan nhat
-    private var currentScanStartMillis = 0L //Moc bat dau phien quet hien tai, dung de khong tinh khoang nghi vao trung binh
+    private var currentScanStartMillis = 0L //Moc bat dau quet, de bo khoang nghi
     private var resumeScanOnForeground = false //Truoc khi vao nen co dang quet khong
     private var demoJob: Job? = null //Coroutine phat goi demo
     private var publishJob: Job? = null //Coroutine gom cap nhat giao dien
@@ -118,7 +118,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         } //Het launch theo doi Bluetooth
     } //Het khoi init
 
-    fun refreshPermission(){ //Doc lai quyen, goi sau hop thoai xin quyen va khi quay lai tu cai dat
+    fun refreshPermission(){ //Doc lai quyen sau hop thoai hoac trang cai dat
         mutablePermissionGranted.value = hasScanPermission(getApplication()) //Cap nhat trang thai quyen
         stateMonitor.refresh() //Doc lai Bluetooth va Location phong khi bo lo broadcast
     } //Het ham refreshPermission
@@ -171,7 +171,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         while ((scanStartTimes.isNotEmpty()) && (now - scanStartTimes.first()>=SCAN_LIMIT_WINDOW_MILLIS)){ //Bo cac lan bat qua 30 s
             scanStartTimes.removeFirst() //Xoa lan cu nhat
         } //Het vong while
-        if (scanStartTimes.size>=MAX_SCAN_STARTS){ //Da bat 5 lan trong 30 s
+        if (scanStartTimes.size>=MAXIMUM_SCAN_STARTS){ //Da bat 5 lan trong 30 s
             val waitSeconds = (scanStartTimes.first() + SCAN_LIMIT_WINDOW_MILLIS - now)/1000 + 1 //So giay can cho, lam tron len
             showMessage(getApplication<Application>().getString(R.string.message_scan_limit, waitSeconds.toInt())) //Bao nguoi dung
             mutableIsScanning.value = false //Khong quet
@@ -216,8 +216,8 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         } //Het if bat demo
     } //Het ham setDemoMode
 
-    fun setEncryptedDemo(enabled: Boolean){ //Doi cong tac Encrypted demo, giong gui SET BLE SECURE hoac PLAIN cho board
-        mutableEncryptedDemo.value = enabled //Goi tiep theo doi loai, giu nguyen MAC va lich su de thu viec chuyen che do
+    fun setEncryptedDemo(enabled: Boolean){ //Giong lenh SET BLE SECURE hoac PLAIN tren board
+        mutableEncryptedDemo.value = enabled //Goi sau doi loai, giu nguyen MAC va lich su
     } //Het ham setEncryptedDemo
 
     private fun startDemo(){ //Chay coroutine phat goi gia moi 1 s
@@ -297,7 +297,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     } //Het ham showMessage
 
     private fun handleAdvertisement(advertisement: ReceivedAdvertisement){ //Cap nhat trang thai thiet bi tu 1 lan nhan quang ba
-        val packet = SensorAdvertisementParser.parsePacket(advertisement.manufacturerData) //Nhan dien goi thuong, goi ma hoa hoac goi la, null neu khong phai Sensor Node
+        val packet = SensorAdvertisementParser.parsePacket(advertisement.manufacturerData) //Null neu khong phai Sensor Node
         if ((mutableOnlySensorNode.value) && (packet==null) && (!mutableDemoMode.value)){ //Dang loc ma goi khong phai Sensor Node
             return //Bo qua, phong khi bo loc phan cung cho lot
         } //Het if loc
@@ -316,7 +316,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     private fun <T> addLimited(history: ArrayDeque<T>, point: T){ //Them diem va giu toi da 300 diem
         history.addLast(point) //Them vao cuoi
-        while (history.size>MAX_HISTORY_POINTS){ //Vuot gioi han
+        while (history.size>MAXIMUM_HISTORY_POINTS){ //Vuot gioi han
             history.removeFirst() //Bo diem cu nhat
         } //Het vong while
     } //Het ham addLimited
@@ -355,7 +355,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         publishDevices() //Cap nhat giao dien
     } //Het ham removeNonSensorDevices
 
-    fun resetStatistics(address: String){ //Nut Reset statistics: dem lai tu bay gio, giu bo dem cuoi de goi tiep theo van tinh dung
+    fun resetStatistics(address: String){ //Dem lai tu bay gio, giu bo dem goi thuong
         val device = deviceMap[address] ?: return //Thiet bi khong con thi bo qua
         deviceMap[address] = device.copy( //Tao trang thai moi voi thong ke bang 0
             advertisementCount = 0, //Dem lai lan nhan quang ba
@@ -367,7 +367,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
             aht20Statistics = SensorStatistics(), //Xoa MIN MAX AVG cua AHT20
             comparisonStatistics = ComparisonStatistics(), //Xoa thong ke do lech
             statisticsStartMillis = System.currentTimeMillis(), //Moc thong ke moi
-            encryptedStatistics = EncryptedPacketStatistics() //Xoa canh bao va bo dem lon nhat, can thiet sau khi nhan goi gia co bo dem qua cao
+            encryptedStatistics = EncryptedPacketStatistics() //Xoa canh bao va bo dem lon nhat
         ) //Het copy
         sensorHistories[address]?.clear() //Xoa do thi cam bien
         encryptedHistories[address]?.clear() //Xoa lich su goi ma hoa

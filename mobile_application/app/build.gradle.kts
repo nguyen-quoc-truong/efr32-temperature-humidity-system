@@ -23,7 +23,7 @@ android { //Cau hinh Android cua module
 
     buildTypes { //Cac kieu build
         release { //Ban phat hanh
-            isMinifyEnabled = false //Khong rut gon ma de de debug
+            isMinifyEnabled = false //Khong rut gon ma
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") //Luat ProGuard mac dinh va cua project
         } //Het khoi release
     } //Het khoi buildTypes

@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals //Ham so sanh gia tri
 import org.junit.Assert.assertTrue //Ham kiem tra dieu kien dung
 import org.junit.Test //Chu thich danh dau ham test
 
-class CsvExporterTest{ //Kiem tra noi dung CSV co cot cho ca 2 cam bien, co trang thai va loai goi
+class CsvExporterTest{ //Kiem tra noi dung file CSV
     private val columnCount = CsvExporter.CSV_HEADER.split(",").size //So cot theo tieu de
 
     @Test //Danh dau ham test

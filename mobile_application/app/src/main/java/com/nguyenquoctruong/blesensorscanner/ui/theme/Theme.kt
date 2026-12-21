@@ -79,7 +79,7 @@ private val AppShapes = Shapes( //Bo goc lon theo phong cach dashboard
 ) //Het AppShapes
 
 @Composable //Ham giao dien
-fun BleSensorScannerTheme( //Theme cua app, tat dynamic color de mau luon nhat quan khi chup hinh bao cao
+fun BleSensorScannerTheme( //Theme mau co dinh, khong theo hinh nen
     darkTheme: Boolean = isSystemInDarkTheme(), //Theo che do sang toi cua he thong
     content: @Composable () -> Unit //Noi dung ben trong theme
 ){ //Bat dau than ham BleSensorScannerTheme

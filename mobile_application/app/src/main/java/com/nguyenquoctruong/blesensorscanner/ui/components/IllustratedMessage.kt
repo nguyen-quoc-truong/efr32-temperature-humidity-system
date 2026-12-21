@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextAlign //Can giua chu
 import androidx.compose.ui.unit.dp //Don vi kich thuoc
 
 @Composable //Ham giao dien
-fun IllustratedMessage( //Hinh minh hoa icon lon trong vong tron nhat, tieu de, mo ta va nut hanh dong
+fun IllustratedMessage( //Icon lon, tieu de, mo ta va nut hanh dong
     icon: ImageVector, //Icon minh hoa
     iconDescription: String, //Mo ta icon
     title: String, //Tieu de dam

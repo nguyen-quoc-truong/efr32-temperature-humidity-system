@@ -18,13 +18,13 @@ data class SensorHistoryPoint( //Mot diem lich su khi co goi du lieu moi
     val aht20HumidityPercent: Double?, //Do am AHT20, null khi khong hop le
     val counter: Int, //Bo dem chu ky do
     val rssi: Int, //RSSI luc nhan goi do
-    val afterInterruption: Boolean = false //Diem dau tien sau doan board phat goi ma hoa, do thi phai ngat duong truoc diem nay
+    val afterInterruption: Boolean = false //Diem dau sau doan goi ma hoa, do thi ngat duong tai day
 ){ //Bat dau than lop SensorHistoryPoint
     val primaryTemperatureCelsius: Double? //Nhiet do uu tien cho sparkline: DHT22, loi thi AHT20
         get() = dht22TemperatureCelsius ?: aht20TemperatureCelsius //Chon cam bien con hop le
 } //Het lop SensorHistoryPoint
 
-data class EncryptedHistoryPoint( //Mot diem lich su goi ma hoa, chi co bo dem vi khong giai ma duoc so do
+data class EncryptedHistoryPoint( //Diem lich su goi ma hoa, chi co bo dem
     val timeMillis: Long, //Thoi diem nhan goi
     val counter: Long, //Bo dem 32 bit khong dau
     val rssi: Int //RSSI luc nhan goi do
@@ -67,7 +67,7 @@ data class SensorStatistics( //Thong ke MIN MAX AVG cua 1 cam bien tren cac goi 
         get() = if (count==0){ 0.0 } else { humiditySumTenths/10.0/count } //Tranh chia cho 0
 } //Het lop SensorStatistics
 
-data class ComparisonStatistics( //Thong ke do lech DHT22 tru AHT20 tren cac goi ca 2 cam bien deu hop le
+data class ComparisonStatistics( //Do lech DHT22 tru AHT20 khi ca 2 deu hop le
     val count: Int = 0, //So goi co ca 2 cam bien hop le
     val temperatureDifferenceSumTenths: Long = 0, //Tong do lech nhiet do x10
     val humidityDifferenceSumTenths: Long = 0 //Tong do lech do am x10
@@ -91,7 +91,7 @@ data class DeviceState( //Trang thai 1 thiet bi trong danh sach
     val name: String?, //Ten thiet bi, null thi hien Unknown
     val rssi: Int, //RSSI moi nhat (dBm)
     val lastSeenMillis: Long, //Lan cuoi nhan quang ba
-    val latestAdvertisement: SensorAdvertisement?, //Goi moi nhat cua Sensor Node (thuong, ma hoa hoac la), null neu khong phai Sensor Node
+    val latestAdvertisement: SensorAdvertisement?, //Goi moi nhat, null neu khong phai Sensor Node
     val rawBytes: List<Byte>, //Goi quang ba moi nhat, dung List de data class so sanh theo noi dung
     val advertisementCount: Int, //So lan nhan quang ba tu luc bat dau thong ke
     val newPacketCount: Int, //So goi du lieu moi (bo dem doi gia tri)

@@ -74,7 +74,7 @@ fun DeviceCard( //Chon kieu card theo loai thiet bi
     onClick: () -> Unit, //Mo man hinh chi tiet
     modifier: Modifier = Modifier //Bo chinh sua tu ben ngoai
 ){ //Bat dau than ham DeviceCard
-    when (val packet = device.latestAdvertisement){ //Goi moi nhat quyet dinh kieu card, nen board doi che do thi card tu doi theo
+    when (val packet = device.latestAdvertisement){ //Kieu card theo loai goi moi nhat
         is PlainSensorAdvertisement -> SensorDeviceCard(device = device, advertisement = packet, temperatureHistory = temperatureHistory, nowMillis = nowMillis, onClick = onClick, modifier = modifier) //Goi thuong: card co nhiet do va do am
         is EncryptedSensorAdvertisement -> EncryptedDeviceCard(device = device, packet = packet, nowMillis = nowMillis, onClick = onClick, modifier = modifier) //Goi ma hoa: card o khoa
         is UnknownSensorAdvertisement -> UnknownPacketCard(device = device, packet = packet, nowMillis = nowMillis, onClick = onClick, modifier = modifier) //Goi la: khong doan so do
@@ -83,7 +83,7 @@ fun DeviceCard( //Chon kieu card theo loai thiet bi
 } //Het ham DeviceCard
 
 @Composable //Ham giao dien
-private fun SensorCardFrame( //Khung card noi bat dung chung cho goi thuong, goi ma hoa va goi la: icon, ten, MAC, nhan trang thai, tin hieu
+private fun SensorCardFrame( //Khung card dung chung cho 3 loai goi
     device: DeviceState, //Thiet bi can hien
     icon: ImageVector, //Icon theo loai goi
     iconDescription: String, //Mo ta icon
@@ -145,7 +145,7 @@ fun SensorDeviceCard( //Card noi bat cua Sensor Node phat goi thuong
 } //Het ham SensorDeviceCard
 
 @Composable //Ham giao dien
-fun EncryptedDeviceCard( //Card cua board dang phat goi ma hoa: chi co bo dem va RSSI, khong co o nhiet do va do am
+fun EncryptedDeviceCard( //Card goi ma hoa, chi co bo dem va RSSI
     device: DeviceState, //Thiet bi can hien
     packet: EncryptedSensorAdvertisement, //Goi ma hoa moi nhat
     nowMillis: Long, //Thoi gian hien tai
@@ -188,7 +188,7 @@ private fun LastSeenText(device: DeviceState, nowMillis: Long){ //Dong Last seen
 } //Het ham LastSeenText
 
 @Composable //Ham giao dien
-private fun SensorReadingRow(sensorName: String, busName: String, reading: SensorReading?){ //1 hang cam bien: ten va giao tiep, ben duoi la 2 o so do hoac Not available
+private fun SensorReadingRow(sensorName: String, busName: String, reading: SensorReading?){ //Hang cam bien: 2 o so do hoac Not available
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)){ //Nhan va o so do xep doc
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)){ //Ten cam bien va giao tiep
             Text(text = sensorName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) //Ten cam bien in dam
@@ -304,7 +304,7 @@ fun OutOfRangeLabel(){ //Nhan Out of range mau loi
 
 @LightDarkPreviews //Xem truoc sang va toi
 @Composable //Ham giao dien
-private fun DeviceCardPreview(){ //Ban xem truoc card Sensor Node, card thiet bi khac va card ngoai vung
+private fun DeviceCardPreview(){ //Xem truoc cac kieu card
     BleSensorScannerTheme{ //Theme cua app
         Surface(color = MaterialTheme.colorScheme.background){ //Nen man hinh
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)){ //Xep doc

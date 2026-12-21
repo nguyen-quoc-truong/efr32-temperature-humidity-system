@@ -16,13 +16,13 @@ fun buildAdvertisingPacket( //Tao goi 31 byte giong het firmware ble_advertising
 ): ByteArray{ //Bat dau than ham buildAdvertisingPacket
     val packet = ByteArray(ADVERTISING_PACKET_LENGTH) //Goi quang ba 31 byte
     packet[0] = 0x02 //Flags: dai 2
-    packet[1] = AD_TYPE_FLAGS.toByte() //Flags: loai 0x01
+    packet[1] = ADVERTISING_TYPE_FLAGS.toByte() //Flags: loai 0x01
     packet[2] = 0x06 //Flags: LE General Discoverable, khong ho tro BR/EDR
     packet[3] = 0x0C //Ten: dai 12 = 1 byte loai + 11 ky tu
-    packet[4] = AD_TYPE_COMPLETE_LOCAL_NAME.toByte() //Ten: loai 0x09
+    packet[4] = ADVERTISING_TYPE_COMPLETE_LOCAL_NAME.toByte() //Ten: loai 0x09
     SENSOR_NODE_NAME_BYTES.copyInto(packet, destinationOffset = 5) //Chep 11 ky tu ten vao byte 5..15
     packet[16] = 0x0E //Manufacturer data: dai 14
-    packet[17] = AD_TYPE_MANUFACTURER_SPECIFIC_DATA.toByte() //Manufacturer data: loai 0xFF
+    packet[17] = ADVERTISING_TYPE_MANUFACTURER_SPECIFIC_DATA.toByte() //Manufacturer data: loai 0xFF
     putUInt16LittleEndian(packet, 18, SensorAdvertisementParser.COMPANY_IDENTIFIER) //Ma cong ty 0xFFFF
     packet[20] = (statusFlags and 0xFF).toByte() //Byte co trang thai cam bien
     putUInt16LittleEndian(packet, 21, dht22TemperatureTenths) //Nhiet do DHT22, so am tu thanh dang bu 2
@@ -40,13 +40,13 @@ fun buildEncryptedAdvertisingPacket( //Tao goi ma hoa 31 byte dung dinh dang sec
 ): ByteArray{ //Bat dau than ham buildEncryptedAdvertisingPacket
     val packet = ByteArray(ADVERTISING_PACKET_LENGTH) //Goi quang ba 31 byte
     packet[0] = 0x02 //Flags: dai 2
-    packet[1] = AD_TYPE_FLAGS.toByte() //Flags: loai 0x01
+    packet[1] = ADVERTISING_TYPE_FLAGS.toByte() //Flags: loai 0x01
     packet[2] = 0x06 //Flags: LE General Discoverable, khong ho tro BR/EDR
     packet[3] = 0x08 //Ten: dai 8 = 1 byte loai + 7 ky tu
-    packet[4] = AD_TYPE_COMPLETE_LOCAL_NAME.toByte() //Ten: loai 0x09
+    packet[4] = ADVERTISING_TYPE_COMPLETE_LOCAL_NAME.toByte() //Ten: loai 0x09
     ENCRYPTED_NAME_BYTES.copyInto(packet, destinationOffset = 5) //Chep 7 ky tu ten vao byte 5..11
     packet[12] = 0x12 //Manufacturer data: dai 18
-    packet[13] = AD_TYPE_MANUFACTURER_SPECIFIC_DATA.toByte() //Manufacturer data: loai 0xFF
+    packet[13] = ADVERTISING_TYPE_MANUFACTURER_SPECIFIC_DATA.toByte() //Manufacturer data: loai 0xFF
     putUInt16LittleEndian(packet, 14, SensorAdvertisementParser.COMPANY_IDENTIFIER) //Ma cong ty 0xFFFF
     packet[16] = (SensorAdvertisementParser.ENCRYPTED_FLAG or SensorAdvertisementParser.ENCRYPTED_FORMAT_VERSION).toByte() //Header 0x81
     putUInt16LittleEndian(packet, 17, (counter and 0xFFFF).toInt()) //16 bit thap cua bo dem

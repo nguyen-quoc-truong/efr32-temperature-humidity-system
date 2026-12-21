@@ -19,7 +19,7 @@ import org.junit.Assert.assertNull //Ham kiem tra bang null
 import org.junit.Assert.assertTrue //Ham kiem tra dieu kien dung
 import org.junit.Test //Chu thich danh dau ham test
 
-class DeviceStateUpdaterTest{ //Kiem tra trang thai thiet bi khi board doi che do va khi bo dem di lui
+class DeviceStateUpdaterTest{ //Kiem tra doi che do va bo dem di lui
     private fun receive(previous: DeviceState?, bytes: ByteArray, name: String, timeMillis: Long): DeviceUpdate{ //Nhan 1 goi nhu ViewModel lam
         val manufacturerData = manufacturerDataFromStructures(parseAdvertisingStructures(bytes), SensorAdvertisementParser.COMPANY_IDENTIFIER) //Phan sau ma cong ty
         val advertisement = ReceivedAdvertisement("C4:4F:33:12:AB:9E", name, -60, timeMillis, bytes, manufacturerData) //Luon cung 1 dia chi MAC
@@ -35,7 +35,7 @@ class DeviceStateUpdaterTest{ //Kiem tra trang thai thiet bi khi board doi che d
     } //Het ham receiveEncrypted
 
     @Test //Danh dau ham test
-    fun plainToSecureAndBack(){ //Cung MAC doi PLAIN, SECURE, PLAIN: kieu hien thi doi dung, thong ke so do cu van giu, khong tinh mat goi oan
+    fun plainToSecureAndBack(){ //Cung MAC doi PLAIN, SECURE, PLAIN
         val plain = receivePlain(receivePlain(null, 10, 1_000L).device, 11, 3_000L) //2 goi thuong
         assertNotNull(plain.sensorPoint) //Co diem lich su so do
         val secure = receiveEncrypted(plain.device, 1_001L, 5_000L) //Board chuyen sang SECURE

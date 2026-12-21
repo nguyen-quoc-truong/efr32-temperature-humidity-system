@@ -10,9 +10,9 @@ data class SensorReading( //So do cua 1 cam bien
         get() = humidityTenths/10.0 //Chia 10.0 de ra so thuc
 } //Het lop SensorReading
 
-sealed class SensorAdvertisement //Goi cua Sensor Node (company 0xFFFF): goi thuong, goi ma hoa hoac goi la
+sealed class SensorAdvertisement //3 loai goi cua Sensor Node
 
-data class PlainSensorAdvertisement( //Goi thuong (Cau 1): du lieu cam bien da giai ma tu goi quang ba 31 byte
+data class PlainSensorAdvertisement( //Goi thuong, doc duoc so do
     val statusFlags: Int, //Byte co trang thai: bit 0 DHT22 hop le, bit 1 AHT20 hop le
     val dht22: SensorReading?, //So do DHT22 (1-Wire), null khi bit hop le bang 0
     val aht20: SensorReading?, //So do AHT20 (I2C), null khi bit hop le bang 0
@@ -22,7 +22,7 @@ data class PlainSensorAdvertisement( //Goi thuong (Cau 1): du lieu cam bien da g
         get() = dht22 ?: aht20 //Toan tu elvis chon cam bien con hop le
 } //Het lop PlainSensorAdvertisement
 
-class EncryptedSensorAdvertisement( //Goi ma hoa (Cau 3): dien thoai khong co khoa nen chi doc duoc phien ban va bo dem
+class EncryptedSensorAdvertisement( //Goi ma hoa, khong co khoa nen chi doc duoc bo dem
     val formatVersion: Int, //Phien ban dinh dang, bit 0-6 cua header
     val counter: Long, //Bo dem 32 bit khong dau, dung Long de 0xFFFFFFFF khong thanh so am
     val ciphertext: ByteArray, //6 byte so do da ma hoa AES-128-CCM
@@ -47,7 +47,7 @@ class EncryptedSensorAdvertisement( //Goi ma hoa (Cau 3): dien thoai khong co kh
     } //Het ham hashCode
 } //Het lop EncryptedSensorAdvertisement
 
-data class UnknownSensorAdvertisement( //Goi co bit 7 cua header bang 1 nhung sai do dai hoac phien ban la, khong duoc doc nhu goi thuong
+data class UnknownSensorAdvertisement( //Goi co bit 7 nhung sai do dai hoac phien ban la
     val header: Int, //Byte dau tien sau ma cong ty
     val length: Int //So byte sau ma cong ty
 ) : SensorAdvertisement() //Het lop UnknownSensorAdvertisement

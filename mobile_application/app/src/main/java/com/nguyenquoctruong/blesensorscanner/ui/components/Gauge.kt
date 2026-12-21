@@ -111,7 +111,7 @@ fun ArcGauge( //Dong ho vong cung 240 do tu ve bang Canvas
     } //Het Box
 } //Het ham ArcGauge
 
-private fun buildGradientStops(colors: List<Color>): Array<Pair<Float, Color>>{ //Rai day mau tren 240/360 vong, them mau dau o cuoi de dau cung bo tron khong bi lem mau cuoi
+private fun buildGradientStops(colors: List<Color>): Array<Pair<Float, Color>>{ //Rai mau tren cung 240 do, cuoi vong lap lai mau dau
     val arcFraction = GAUGE_SWEEP_ANGLE/360f //Phan vong tron ma cung chiem
     val stops = colors.mapIndexed{ index, color -> //Moi mau 1 diem dung
         val position = if (colors.size==1){ 0f } else { arcFraction*index/(colors.size - 1) } //Vi tri deu nhau tren cung

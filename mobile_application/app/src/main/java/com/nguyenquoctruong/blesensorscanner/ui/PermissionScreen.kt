@@ -55,36 +55,30 @@ import com.nguyenquoctruong.blesensorscanner.ui.components.IllustratedMessage //
 
 fun openAppSettings(context: Context){ //Mo trang thong tin app de nguoi dung tu cap quyen
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)) //Trang cai dat cua chinh app nay
-    startActivitySafely(context, intent) //Mo an toan, khong crash
+    startActivitySafely(context, intent) //Bo qua neu may khong co trang nay
 } //Het ham openAppSettings
 
 fun openLocationSettings(context: Context){ //Mo trang cai dat Location
     startActivitySafely(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) //Nguoi dung tu bat Location
 } //Het ham openLocationSettings
 
-@SuppressLint("MissingPermission") //Quyen BLUETOOTH_CONNECT da duoc kiem tra luc chay ngay ben duoi, thieu thi mo trang cai dat
+@SuppressLint("MissingPermission") //Quyen duoc kiem tra ngay ben duoi
 fun requestEnableBluetooth(context: Context){ //Yeu cau bat Bluetooth
     val canRequestDirectly = (Build.VERSION.SDK_INT<Build.VERSION_CODES.S) || (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED) //Android 12+ can BLUETOOTH_CONNECT cho ACTION_REQUEST_ENABLE
-    if (canRequestDirectly){ //Duoc phep hien hop thoai bat Bluetooth
-        try { //Mot so may van nem SecurityException
-            context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) //Hop thoai he thong hoi bat Bluetooth
-            return //Thanh cong thi dung
-        } catch (exception: SecurityException){ //Thieu quyen
-            startActivitySafely(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) //Chuyen sang trang cai dat
-            return //Da xu ly xong
-        } catch (exception: ActivityNotFoundException){ //May khong co hop thoai nay
-            startActivitySafely(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) //Chuyen sang trang cai dat
-            return //Da xu ly xong
-        } //Het try mo hop thoai
-    } //Het if duoc phep
-    startActivitySafely(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) //Khong co quyen thi mo trang cai dat Bluetooth
+    if ((canRequestDirectly) && (startActivitySafely(context, Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)))){ //Hien duoc hop thoai bat Bluetooth
+        return //Khong can mo trang cai dat
+    } //Het if hien duoc hop thoai
+    startActivitySafely(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) //Nguoi dung tu bat trong trang cai dat
 } //Het ham requestEnableBluetooth
 
-private fun startActivitySafely(context: Context, intent: Intent){ //Mo man hinh khac, bo qua neu may khong ho tro
-    try { //startActivity co the nem loi tren may tuy bien
+private fun startActivitySafely(context: Context, intent: Intent): Boolean{ //Mo man hinh khac, tra ve false neu khong mo duoc
+    return try { //Bat loi de app khong bi dong
         context.startActivity(intent) //Mo man hinh
-    } catch (exception: ActivityNotFoundException){ //Khong co app xu ly
-        return //Bo qua, khong crash
+        true //Mo thanh cong
+    } catch (exception: ActivityNotFoundException){ //May khong co man hinh nay
+        false //Khong mo duoc
+    } catch (exception: SecurityException){ //Thieu quyen
+        false //Khong mo duoc
     } //Het try mo man hinh
 } //Het ham startActivitySafely
 
@@ -100,7 +94,7 @@ fun PermissionScreen( //Man hinh giai thich va xin quyen quet Bluetooth
     } else { //Android 12+
         stringResource(R.string.permission_explanation_nearby) //Giai thich quyen thiet bi gan
     } //Het if chon loi giai thich
-    Scaffold(modifier = modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.background){ innerPadding -> //Khung man hinh, innerPadding tranh thanh trang thai va thanh dieu huong
+    Scaffold(modifier = modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.background){ innerPadding -> //innerPadding tranh cac thanh he thong
         Column( //Noi dung cuon doc
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(innerPadding).padding(horizontal = 24.dp, vertical = 32.dp), //Dem dung insets roi them le
             horizontalAlignment = Alignment.CenterHorizontally, //Can giua
@@ -133,7 +127,7 @@ fun PermissionScreen( //Man hinh giai thich va xin quyen quet Bluetooth
 } //Het ham PermissionScreen
 
 @Composable //Ham giao dien
-fun StatusCard( //The canh bao trang thai: Bluetooth tat, Location tat, khong ho tro BLE
+fun StatusCard( //The canh bao co icon va nut hanh dong
     icon: ImageVector, //Icon trang thai
     title: String, //Tieu de the
     message: String, //Noi dung giai thich

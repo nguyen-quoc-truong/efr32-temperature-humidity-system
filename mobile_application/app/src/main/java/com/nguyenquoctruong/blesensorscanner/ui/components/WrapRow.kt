@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.constrainWidth //Gioi han chieu rong trong khoan
 import androidx.compose.ui.unit.dp //Don vi kich thuoc
 
 @Composable //Ham giao dien
-fun WrapRow( //Hang tu xuong dong khi het cho, thay cho FlowRow (API thu nghiem bi doi giua Compose 1.7 va 1.9 gay crash)
+fun WrapRow( //Hang tu xuong dong, thay FlowRow vi khac phien ban Compose
     modifier: Modifier = Modifier, //Bo chinh sua tu ben ngoai
     horizontalSpacing: Dp = 8.dp, //Khoang cach ngang giua cac phan tu
     verticalSpacing: Dp = 4.dp, //Khoang cach doc giua cac hang

@@ -7,10 +7,10 @@ import org.junit.Test //Chu thich danh dau ham test
 import org.junit.runner.RunWith //Chon bo chay test
 
 @RunWith(AndroidJUnit4::class) //Chay bang AndroidJUnit4 tren dien thoai hoac may ao
-class ExampleInstrumentedTest{ //Kiem tra app cai dung package
+class ApplicationPackageTest{ //Kiem tra app cai dung package
     @Test //Danh dau ham test
-    fun useAppContext(){ //Ngu canh cua app phai dung ten package
+    fun packageNameIsUnchanged(){ //Ngu canh cua app phai dung ten package
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext //Ngu canh cua app dang test
         assertEquals("com.nguyenquoctruong.blesensorscanner", appContext.packageName) //Package khong duoc doi
-    } //Het ham useAppContext
-} //Het lop ExampleInstrumentedTest
+    } //Het ham packageNameIsUnchanged
+} //Het lop ApplicationPackageTest

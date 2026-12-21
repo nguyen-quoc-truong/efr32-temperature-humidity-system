@@ -83,7 +83,7 @@
     <string name="label_temperature_source">Temperature · %1$s</string> <!--Nhan gauge nhiet do kem cam bien nguon-->
     <string name="label_humidity_source">Humidity · %1$s</string> <!--Nhan gauge do am kem cam bien nguon-->
     <string name="legend_rssi">RSSI (dBm)</string> <!--Chu thich duong RSSI-->
-    <string name="chart_waiting" tools:ignore="TypographyEllipsis">Waiting for data...</string> <!--Hien khi co 0 hoac 1 diem, giu dung 3 dau cham theo de bai-->
+    <string name="chart_waiting" tools:ignore="TypographyEllipsis">Waiting for data...</string> <!--Hien khi co 0 hoac 1 diem-->
 
     <string name="statistics_title">Statistics</string> <!--Tieu de the thong ke-->
     <string name="statistics_since">Since %1$s</string> <!--Moc bat dau thong ke-->
@@ -137,18 +137,18 @@
     <string name="copy_description">Copy raw data</string> <!--Mo ta nut copy-->
     <string name="clipboard_label">Advertising data</string> <!--Nhan cua clipboard-->
     <string name="message_copied">Copied</string> <!--Thong bao da copy-->
-    <string name="ad_table_title">Decoded AD structures</string> <!--Tieu de bang giai ma-->
+    <string name="structure_table_title">Decoded AD structures</string> <!--Tieu de bang giai ma-->
     <string name="structure_length">Length %1$d</string> <!--Do dai structure-->
     <string name="structure_type">Type 0x%1$02X</string> <!--Loai structure-->
     <string name="column_value">Value</string> <!--Nhan gia tri hex-->
-    <string name="ad_flags">Flags = 0x%1$02X</string> <!--Y nghia structure Flags-->
-    <string name="ad_flags_general_discoverable">Flags = 0x%1$02X (LE General Discoverable, BR/EDR not supported)</string> <!--Flags 0x06 cua firmware-->
-    <string name="ad_complete_local_name">Complete Local Name = \"%1$s\"</string> <!--Y nghia ten day du-->
-    <string name="ad_shortened_local_name">Shortened Local Name = \"%1$s\"</string> <!--Y nghia ten rut gon-->
-    <string name="ad_tx_power_level">TX Power Level = %1$d dBm</string> <!--Y nghia cong suat phat-->
-    <string name="ad_manufacturer_sensor">Manufacturer = Company 0x%1$04X, Status 0x%2$02X, Counter %3$d</string> <!--Y nghia du lieu cam bien, chi tiet tung truong nam trong bang ben duoi-->
-    <string name="ad_manufacturer_encrypted">Manufacturer = Company 0x%1$04X, encrypted packet, Counter %2$d</string> <!--Y nghia goi ma hoa-->
-    <string name="ad_manufacturer_unknown">Manufacturer = Company 0x%1$04X, unknown Sensor Node packet (header 0x%2$02X)</string> <!--Y nghia goi la-->
+    <string name="structure_flags">Flags = 0x%1$02X</string> <!--Y nghia structure Flags-->
+    <string name="structure_flags_general_discoverable">Flags = 0x%1$02X (LE General Discoverable, BR/EDR not supported)</string> <!--Flags 0x06 cua firmware-->
+    <string name="structure_complete_local_name">Complete Local Name = \"%1$s\"</string> <!--Y nghia ten day du-->
+    <string name="structure_shortened_local_name">Shortened Local Name = \"%1$s\"</string> <!--Y nghia ten rut gon-->
+    <string name="structure_transmit_power_level">TX Power Level = %1$d dBm</string> <!--Y nghia cong suat phat-->
+    <string name="structure_manufacturer_sensor">Manufacturer = Company 0x%1$04X, Status 0x%2$02X, Counter %3$d</string> <!--Y nghia du lieu cam bien, chi tiet tung truong nam trong bang ben duoi-->
+    <string name="structure_manufacturer_encrypted">Manufacturer = Company 0x%1$04X, encrypted packet, Counter %2$d</string> <!--Y nghia goi ma hoa-->
+    <string name="structure_manufacturer_unknown">Manufacturer = Company 0x%1$04X, unknown Sensor Node packet (header 0x%2$02X)</string> <!--Y nghia goi la-->
     <string name="field_header">Header</string> <!--Truong header cua goi ma hoa-->
     <string name="header_value">0x%1$02X (encrypted, version %2$d)</string> <!--Gia tri header kem giai thich-->
     <string name="field_encrypted_counter">Counter</string> <!--Truong bo dem 32 bit-->
@@ -169,7 +169,7 @@
     <string name="flag_valid">valid</string> <!--Bit hop le bang 1-->
     <string name="flag_invalid">invalid</string> <!--Bit hop le bang 0-->
     <string name="value_ignored">Ignored (sensor invalid)</string> <!--Byte cu cua cam bien loi, app bo qua-->
-    <string name="ad_manufacturer_other">Manufacturer = Company 0x%1$04X</string> <!--Du lieu nha san xuat cua thiet bi khac-->
-    <string name="ad_other">AD type 0x%1$02X</string> <!--Loai AD chua giai ma-->
-    <string name="ad_no_data">No advertising data received yet.</string> <!--Chua co goi nao-->
+    <string name="structure_manufacturer_other">Manufacturer = Company 0x%1$04X</string> <!--Du lieu nha san xuat cua thiet bi khac-->
+    <string name="structure_other">AD type 0x%1$02X</string> <!--Loai AD chua giai ma-->
+    <string name="structure_no_data">No advertising data received yet.</string> <!--Chua co goi nao-->
 </resources> <!--Het resources-->

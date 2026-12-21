@@ -71,7 +71,7 @@ import com.nguyenquoctruong.blesensorscanner.ui.components.sampleSensorHistory /
 import com.nguyenquoctruong.blesensorscanner.ui.theme.BleSensorScannerTheme //Theme cho ban xem truoc
 import com.nguyenquoctruong.blesensorscanner.ui.theme.SignalFair //Mau ho phach cho canh bao Location
 
-private const val FAB_SPACE_DP = 96 //Khoang trong cuoi danh sach de nut noi khong che card cuoi
+private const val FLOATING_BUTTON_SPACE_DP = 96 //Khoang trong cuoi danh sach de nut noi khong che card cuoi
 
 @Composable //Ham giao dien
 fun DeviceListScreen( //Man hinh danh sach thiet bi, noi ViewModel voi phan hien thi
@@ -95,7 +95,7 @@ fun DeviceListScreen( //Man hinh danh sach thiet bi, noi ViewModel voi phan hien
         encryptedDemo = encryptedDemo, //Chip goi ma hoa trong demo
         environment = environment, //Trang thai moi truong
         nowMillis = rememberNowMillis(), //Dong ho moi giay
-        temperatureHistoryOf = { address -> viewModel.sensorHistory(address).mapNotNull{ point -> point.primaryTemperatureCelsius } }, //Lich su nhiet do cam bien uu tien cho sparkline, bo diem ca 2 cam bien loi
+        temperatureHistoryOf = { address -> viewModel.sensorHistory(address).mapNotNull{ point -> point.primaryTemperatureCelsius } }, //Nhiet do cho sparkline, bo diem ca 2 cam bien loi
         snackbarHostState = snackbarHostState, //Snackbar dung chung
         onToggleScan = { viewModel.toggleScan() }, //Bat tat quet
         onOnlySensorNodeChange = { enabled -> viewModel.setOnlySensorNode(enabled) }, //Doi chip loc
@@ -110,7 +110,7 @@ fun DeviceListScreen( //Man hinh danh sach thiet bi, noi ViewModel voi phan hien
 
 @OptIn(ExperimentalMaterial3Api::class) //Cho phep dung LargeTopAppBar
 @Composable //Ham giao dien
-fun DeviceListContent( //Phan hien thi man hinh danh sach, nhan du lieu qua tham so de xem truoc duoc
+fun DeviceListContent( //Phan hien thi, khong phu thuoc ViewModel
     devices: List<DeviceState>, //Danh sach thiet bi
     isScanning: Boolean, //Dang quet
     onlySensorNode: Boolean, //Chip loc dang bat
@@ -133,8 +133,8 @@ fun DeviceListContent( //Phan hien thi man hinh danh sach, nhan du lieu qua tham
     val view = LocalView.current //View de goi rung
     val layoutDirection = LocalLayoutDirection.current //Huong viet
     val visibleCount = devices.count{ device -> !isOutOfRange(device, nowMillis) } //So thiet bi dang thay trong 10 s gan nhat
-    val fabContainerColor by animateColorAsState(targetValue = if (isScanning){ MaterialTheme.colorScheme.error } else { MaterialTheme.colorScheme.primary }, animationSpec = tween(300), label = "fabContainer") //Nut doi sang do khi dang quet
-    val fabContentColor by animateColorAsState(targetValue = if (isScanning){ MaterialTheme.colorScheme.onError } else { MaterialTheme.colorScheme.onPrimary }, animationSpec = tween(300), label = "fabContent") //Mau chu tren nut
+    val floatingButtonContainerColor by animateColorAsState(targetValue = if (isScanning){ MaterialTheme.colorScheme.error } else { MaterialTheme.colorScheme.primary }, animationSpec = tween(300), label = "floatingButtonContainer") //Nut doi sang do khi dang quet
+    val floatingButtonContentColor by animateColorAsState(targetValue = if (isScanning){ MaterialTheme.colorScheme.onError } else { MaterialTheme.colorScheme.onPrimary }, animationSpec = tween(300), label = "floatingButtonContent") //Mau chu tren nut
     val scanText = stringResource(if (isScanning){ R.string.button_stop_scan } else { R.string.button_start_scan }) //Chu tren nut quet
 
     Scaffold( //Khung man hinh
@@ -166,8 +166,8 @@ fun DeviceListContent( //Phan hien thi man hinh danh sach, nhan du lieu qua tham
                 }, //Het onClick
                 icon = { Icon(imageVector = if (isScanning){ Icons.Filled.Stop } else { Icons.Filled.PlayArrow }, contentDescription = scanText) }, //Icon dung hoac chay
                 text = { Text(text = scanText) }, //Start scan hoac Stop scan
-                containerColor = fabContainerColor, //Mau nen doi theo trang thai
-                contentColor = fabContentColor //Mau chu doi theo trang thai
+                containerColor = floatingButtonContainerColor, //Mau nen doi theo trang thai
+                contentColor = floatingButtonContentColor //Mau chu doi theo trang thai
             ) //Het ExtendedFloatingActionButton
         }, //Het floatingActionButton
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) } //Noi hien Snackbar
@@ -178,7 +178,7 @@ fun DeviceListContent( //Phan hien thi man hinh danh sach, nhan du lieu qua tham
                 start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp, //Le trai 16 dp
                 end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp, //Le phai 16 dp
                 top = innerPadding.calculateTopPadding() + 4.dp, //Duoi thanh tieu de
-                bottom = innerPadding.calculateBottomPadding() + FAB_SPACE_DP.dp //Chua cho nut noi
+                bottom = innerPadding.calculateBottomPadding() + FLOATING_BUTTON_SPACE_DP.dp //Chua cho nut noi
             ), //Het PaddingValues
             verticalArrangement = Arrangement.spacedBy(12.dp) //Cach deu cac card 12 dp
         ){ //Bat dau noi dung LazyColumn
@@ -236,7 +236,7 @@ fun DeviceListContent( //Phan hien thi man hinh danh sach, nhan du lieu qua tham
                         message = stringResource(if (isScanning){ R.string.empty_list_scanning } else { R.string.empty_list_hint }), //Huong dan
                         pulsing = isScanning, //Radar khi dang quet
                         modifier = Modifier.padding(top = 24.dp) //Cach hang bo loc
-                    ) //Het IllustratedMessage, nut hanh dong chinh la nut noi Start scan va chip Demo mode o tren nen khong lap lai
+                    ) //Het IllustratedMessage
                 } //Het item man hinh trong
             } else { //Co thiet bi
                 items(items = devices, key = { device -> device.address }){ device -> //Moi thiet bi 1 card, khoa la MAC de card truot dung khi sap xep lai
